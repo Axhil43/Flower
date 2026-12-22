@@ -829,6 +829,10 @@ if [[ -d Resources/Images ]]; then
     mkdir -p "$STAGE/Contents/Resources/Images"
     cp Resources/Images/* "$STAGE/Contents/Resources/Images/"
 fi
+if [[ -d Resources/FlowbarIcons ]]; then
+    mkdir -p "$STAGE/Contents/Resources/FlowbarIcons"
+    cp Resources/FlowbarIcons/* "$STAGE/Contents/Resources/FlowbarIcons/"
+fi
 xattr -c -r "$STAGE" 2>/dev/null || true
 
 # Signing, in order of preference:
