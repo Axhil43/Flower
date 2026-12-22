@@ -33,9 +33,9 @@ final class FlowbarAIService: ObservableObject {
     private init() {
         let welcome = FlowbarChatMessage(
             role: "system",
-            senderName: "Flowbar 2 R&D",
+            senderName: "Flower R&D",
             provider: .group,
-            text: "Welcome to the R&D Group Chat. Ask once to query Claude, GPT, and Gemini in parallel — add API keys in the API tab anytime. You can also annotate your screen and attach it straight to any prompt."
+            text: "Welcome to the Flower R&D Group Chat. Ask once to query Claude, GPT, and Gemini in parallel — add API keys in the API tab anytime. You can also annotate your screen and attach it straight to any prompt."
         )
         messagesByProvider[.group] = [welcome]
     }

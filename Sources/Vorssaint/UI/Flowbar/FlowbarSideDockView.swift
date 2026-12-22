@@ -69,7 +69,7 @@ struct FlowbarSideDockView: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 5) {
-                    Text("Flowbar 2")
+                    Text("Flower")
                         .font(.system(size: 13, weight: .bold))
                     Text("SIDE HUB")
                         .font(.system(size: 8.5, weight: .heavy))

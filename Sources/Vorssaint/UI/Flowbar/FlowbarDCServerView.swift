@@ -23,7 +23,7 @@ struct FlowbarDCServerView: View {
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundStyle(Color(red: 0.42, green: 0.48, blue: 1.0))
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Flowbar R&D Server")
+                    Text("Flower R&D Server")
                         .font(.system(size: 11.5, weight: .bold))
                     Text("#\(store.selectedChannel.name) · \(store.selectedChannel.topic)")
                         .font(.system(size: 9.5))
