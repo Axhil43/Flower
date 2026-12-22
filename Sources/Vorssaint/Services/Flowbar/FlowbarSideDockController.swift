@@ -5,24 +5,121 @@ import AppKit
 import Carbon
 import SwiftUI
 
-/// Manages the slide-out Flowbar 2 Side Dock anchored to the left or right edge
-/// of the Mac screen. Supports Stage Manager-style edge hover triggering and
-/// global keyboard shortcuts (`⌥⌘S` to toggle dock, `⌥⌘A` to annotate screen).
+/// The side panel's window. A borderless panel refuses keyboard focus unless it
+/// says otherwise, which would leave every text field in the panel dead.
+final class FlowbarDockPanel: OverlayPanel {
+    var onDismiss: (() -> Void)?
+
+    override var canBecomeKey: Bool { true }
+
+    override func cancelOperation(_ sender: Any?) {
+        onDismiss?()
+    }
+
+    /// The app is not active while this panel has focus, so the editing
+    /// shortcuts are routed to the focused field here.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+        guard flags == .command else { return false }
+        let action: Selector
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "x": action = #selector(NSText.cut(_:))
+        case "c": action = #selector(NSText.copy(_:))
+        case "v": action = #selector(NSText.paste(_:))
+        case "a": action = #selector(NSText.selectAll(_:))
+        case "z": action = Selector(("undo:"))
+        case "w":
+            onDismiss?()
+            return true
+        default: return false
+        }
+        return NSApp.sendAction(action, to: nil, from: self)
+    }
+}
+
+/// Global shortcuts owned by the side panel.
+enum FlowbarShortcut: UInt32, CaseIterable {
+    case toggle = 1
+    case annotate
+    case dimMore
+    case dimLess
+    case brighter
+    case darker
+    case clearDimming
+    case lock
+
+    var keyCode: Int {
+        switch self {
+        case .toggle: return kVK_ANSI_S
+        case .annotate: return kVK_ANSI_A
+        case .dimMore: return kVK_ANSI_RightBracket
+        case .dimLess: return kVK_ANSI_LeftBracket
+        case .brighter: return kVK_ANSI_Equal
+        case .darker: return kVK_ANSI_Minus
+        case .clearDimming: return kVK_ANSI_0
+        case .lock: return kVK_ANSI_L
+        }
+    }
+
+    var modifiers: UInt32 {
+        switch self {
+        case .toggle, .annotate: return UInt32(optionKey | cmdKey)
+        default: return UInt32(controlKey | optionKey | cmdKey)
+        }
+    }
+
+    var keys: String {
+        switch self {
+        case .toggle: return "⌥⌘S"
+        case .annotate: return "⌥⌘A"
+        case .dimMore: return "⌃⌥⌘]"
+        case .dimLess: return "⌃⌥⌘["
+        case .brighter: return "⌃⌥⌘="
+        case .darker: return "⌃⌥⌘-"
+        case .clearDimming: return "⌃⌥⌘0"
+        case .lock: return "⌃⌥⌘L"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .toggle: return "Show or hide the panel"
+        case .annotate: return "Annotate the screen"
+        case .dimMore: return "Dim the screen more"
+        case .dimLess: return "Dim the screen less"
+        case .brighter: return "Display brightness up"
+        case .darker: return "Display brightness down"
+        case .clearDimming: return "Turn off all dimming"
+        case .lock: return "Lock the chat server"
+        }
+    }
+}
+
+/// Manages the slide-out side panel on the left or right edge of the screen.
+/// It stays open until a command closes it: ⌥⌘S, Esc, the close button or
+/// `/hide`. Hiding when the pointer leaves is opt-in.
 final class FlowbarSideDockController: ObservableObject {
     static let shared = FlowbarSideDockController()
 
-    @Published var isVisible = false
+    private static let signature = OSType(0x4642_3230) // 'FB20'
+
+    @Published private(set) var isVisible = false
     @Published var selectedTab: FlowbarSideTab = .map
     @Published private(set) var activeEdge: FlowbarDockEdge = .right
+    @Published private(set) var failedShortcuts: [FlowbarShortcut] = []
+    @Published private(set) var commandFeedback: String?
 
-    private var dockPanel: NSPanel?
+    private var dockPanel: FlowbarDockPanel?
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
     private var hoverTimer: Timer?
     private var hideTimer: Timer?
-    private var hotKeyToggleRef: EventHotKeyRef?
-    private var hotKeyAnnotateRef: EventHotKeyRef?
+    private var feedbackTimer: Timer?
+    private var hotKeyRefs: [EventHotKeyRef] = []
     private var eventHandlerRef: EventHandlerRef?
+    /// The pointer has to leave the edge before hovering can open the panel again.
+    private var edgeArmed = true
     private var started = false
 
     private init() {}
@@ -30,13 +127,13 @@ final class FlowbarSideDockController: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
-        registerHotKeys()
+        installHotKeyHandler()
+        syncHotKeys()
         installMouseMonitors()
-        FlowbarDimmingController.shared.apply(
-            dim: FlowbarSettings.shared.screenDimming,
-            warmTint: FlowbarSettings.shared.warmTint
-        )
+        applyDimming()
     }
+
+    // MARK: - Showing and hiding
 
     func toggle() {
         if isVisible {
@@ -46,108 +143,160 @@ final class FlowbarSideDockController: ObservableObject {
         }
     }
 
-    func show(tab: FlowbarSideTab? = nil, edge overrideEdge: FlowbarDockEdge? = nil) {
+    func show(tab: FlowbarSideTab? = nil, edge overrideEdge: FlowbarDockEdge? = nil, takeFocus: Bool = true) {
         if let tab { selectedTab = tab }
         let settings = FlowbarSettings.shared
-        let resolvedEdge: FlowbarDockEdge
         if let overrideEdge, overrideEdge != .both {
-            resolvedEdge = overrideEdge
-        } else if settings.dockEdge == .both {
-            resolvedEdge = activeEdge == .left ? .left : .right
-        } else {
-            resolvedEdge = settings.dockEdge
+            activeEdge = overrideEdge
+        } else if settings.dockEdge != .both {
+            activeEdge = settings.dockEdge
         }
-        activeEdge = resolvedEdge
         hideTimer?.invalidate()
+        hideTimer = nil
 
         ensurePanel()
         guard let panel = dockPanel else { return }
-        let screen = screenForMouse()
-        let visible = screen.visibleFrame
-        let width = CGFloat(min(max(settings.panelWidth, 340), 560))
+        let visible = screenForMouse().visibleFrame
+        let width = CGFloat(min(max(settings.panelWidth, 360), 560))
         let margin: CGFloat = 10
-        let targetHeight = min(max(visible.height - margin * 2, 540), 920)
-        let targetY = visible.midY - targetHeight / 2
-        let finalX = resolvedEdge == .left
-            ? visible.minX + margin
-            : visible.maxX - width - margin
-        let startX = resolvedEdge == .left
-            ? visible.minX - width - 16
-            : visible.maxX + 16
+        let height = min(max(visible.height - margin * 2, 560), 940)
+        let y = visible.midY - height / 2
+        let x = activeEdge == .left ? visible.minX + margin : visible.maxX - width - margin
+        let frame = NSRect(x: x, y: y, width: width, height: height)
 
-        let finalFrame = NSRect(x: finalX, y: targetY, width: width, height: targetHeight)
         if !isVisible {
-            panel.setFrame(NSRect(x: startX, y: targetY, width: width, height: targetHeight), display: true)
-            panel.alphaValue = 0.0
-            panel.orderFrontRegardless()
+            let offset: CGFloat = activeEdge == .left ? -32 : 32
+            panel.setFrame(frame.offsetBy(dx: offset, dy: 0), display: true)
+            panel.alphaValue = 0
             isVisible = true
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.24
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().setFrame(finalFrame, display: true)
-                panel.animator().alphaValue = 1.0
-            }
-        } else {
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.2
-                panel.animator().setFrame(finalFrame, display: true)
-            }
         }
-        panel.makeKey()
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(frame, display: true)
+            panel.animator().alphaValue = 1
+        }
+        if takeFocus { panel.makeKey() }
+        FlowbarDCServerStore.shared.panelDidShow()
     }
 
     func hide() {
         guard isVisible, let panel = dockPanel else { return }
-        let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens[0]
-        let visible = screen.visibleFrame
-        let offX = activeEdge == .left
-            ? visible.minX - panel.frame.width - 20
-            : visible.maxX + 20
-        let target = NSRect(x: offX, y: panel.frame.minY, width: panel.frame.width, height: panel.frame.height)
         isVisible = false
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.2
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            panel.animator().setFrame(target, display: true)
-            panel.animator().alphaValue = 0.0
+        edgeArmed = false
+        hideTimer?.invalidate()
+        hideTimer = nil
+        let offset: CGFloat = activeEdge == .left ? -32 : 32
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.16
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            panel.animator().setFrame(panel.frame.offsetBy(dx: offset, dy: 0), display: true)
+            panel.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
-            if self?.isVisible == false {
-                panel.orderOut(nil)
-            }
+            if self?.isVisible == false { panel.orderOut(nil) }
         })
+        FlowbarDCServerStore.shared.panelDidHide()
     }
 
     private func ensurePanel() {
         if dockPanel != nil { return }
-        let panel = NSPanel(
+        let panel = FlowbarDockPanel(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 740),
             styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         panel.isFloatingPanel = true
-        panel.level = .floating
+        // Above the dimming veil, so the controls stay bright, and below menus.
+        panel.level = FlowbarDimmingController.panelLevel
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-
-        let rootView = FlowbarSideDockView()
-        let hosting = NSHostingView(rootView: rootView)
-        panel.contentView = hosting
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.onDismiss = { [weak self] in self?.hide() }
+        panel.contentView = NSHostingView(rootView: FlowbarSideDockView())
         dockPanel = panel
     }
 
     private func screenForMouse() -> NSScreen {
-        let loc = NSEvent.mouseLocation
-        return NSScreen.screens.first(where: { NSMouseInRect(loc, $0.frame, false) })
+        let location = NSEvent.mouseLocation
+        return NSScreen.screens.first(where: { NSMouseInRect(location, $0.frame, false) })
             ?? NSScreen.main
             ?? NSScreen.screens[0]
     }
 
-    // MARK: - Stage Manager-Style Edge Hover Trigger
+    // MARK: - Commands
+
+    func run(_ command: FlowbarCommand) {
+        let settings = FlowbarSettings.shared
+        switch command {
+        case .dim(let change):
+            settings.screenDimming = change.applied(to: settings.screenDimming, limit: FlowbarDimmingController.maximumDim)
+            report("Screen dim \(percent(settings.screenDimming))")
+        case .warm(let change):
+            settings.warmTint = change.applied(to: settings.warmTint, limit: FlowbarDimmingController.maximumWarmth)
+            report("Warm tint \(percent(settings.warmTint))")
+        case .panelDim(let change):
+            settings.panelDimming = change.applied(to: settings.panelDimming, limit: 0.85)
+            report("Panel dim \(percent(settings.panelDimming))")
+        case .brightness(let change):
+            adjustBrightness(change)
+        case .clearDimming:
+            FlowbarDimmingController.shared.reset()
+            report("Dimming off")
+        case .hide:
+            hide()
+        case .move(let edge):
+            settings.dockEdge = edge
+            show(edge: edge)
+        case .annotate:
+            FlowbarScreenAnnotator.shared.beginCaptureAndAnnotate()
+        case .lock:
+            FlowbarDCServerStore.shared.lock()
+            report("Chat server locked")
+        case .help:
+            report(FlowbarCommand.helpText, seconds: 9)
+        case .unknown(let text):
+            report("Unknown command \(text). Type /help for the list.")
+        }
+    }
+
+    private func adjustBrightness(_ change: FlowbarCommand.Change) {
+        let service = BrightnessService.shared
+        let number = screenForMouse().deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        let usable = service.displays.filter { $0.isActive && $0.method != nil }
+        guard let display = usable.first(where: { $0.id == number?.uint32Value }) ?? usable.first else {
+            report("Turn on Display brightness in Settings to use this.")
+            return
+        }
+        let value = change.applied(to: display.brightness, limit: 1)
+        service.setBrightness(value, for: display.id, showOSD: true)
+        report("\(display.label) brightness \(percent(value))")
+    }
+
+    private func percent(_ value: Double) -> String {
+        "\(Int((value * 100).rounded()))%"
+    }
+
+    private func report(_ text: String, seconds: TimeInterval = 2.5) {
+        commandFeedback = text
+        feedbackTimer?.invalidate()
+        feedbackTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+            self?.commandFeedback = nil
+        }
+    }
+
+    func applyDimming() {
+        FlowbarDimmingController.shared.apply(
+            dim: FlowbarSettings.shared.screenDimming,
+            warmTint: FlowbarSettings.shared.warmTint
+        )
+    }
+
+    // MARK: - Edge hover
 
     private func installMouseMonitors() {
         globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in
@@ -161,55 +310,48 @@ final class FlowbarSideDockController: ObservableObject {
 
     private func handleMouseMoved() {
         let settings = FlowbarSettings.shared
-        guard settings.edgeHoverEnabled else { return }
-
         let mouse = NSEvent.mouseLocation
-        let screen = screenForMouse()
-        let frame = screen.frame
-
-        let nearLeft = (settings.dockEdge == .left || settings.dockEdge == .both) && mouse.x <= frame.minX + 3
-        let nearRight = (settings.dockEdge == .right || settings.dockEdge == .both) && mouse.x >= frame.maxX - 3
+        let frame = screenForMouse().frame
+        let nearLeft = settings.dockEdge != .right && mouse.x <= frame.minX + 3
+        let nearRight = settings.dockEdge != .left && mouse.x >= frame.maxX - 3
 
         if !isVisible {
-            if nearLeft || nearRight {
-                let targetEdge: FlowbarDockEdge = nearLeft ? .left : .right
-                if hoverTimer == nil {
-                    hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.16, repeats: false) { [weak self] _ in
-                        self?.hoverTimer = nil
-                        self?.show(edge: targetEdge)
-                    }
-                }
-            } else {
+            guard nearLeft || nearRight else {
+                edgeArmed = true
                 hoverTimer?.invalidate()
                 hoverTimer = nil
+                return
             }
-        } else if !settings.isPinned, let panel = dockPanel {
-            let expanded = panel.frame.insetBy(dx: -36, dy: -24)
-            if expanded.contains(mouse) {
+            guard settings.edgeHoverEnabled, edgeArmed, hoverTimer == nil else { return }
+            let edge: FlowbarDockEdge = nearLeft ? .left : .right
+            hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.16, repeats: false) { [weak self] _ in
+                self?.hoverTimer = nil
+                // Hovering must not pull the keyboard away from the current app.
+                self?.show(edge: edge, takeFocus: false)
+            }
+        } else if settings.autoHide, let panel = dockPanel {
+            if panel.frame.insetBy(dx: -36, dy: -24).contains(mouse) {
                 hideTimer?.invalidate()
                 hideTimer = nil
             } else if hideTimer == nil {
                 hideTimer = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: false) { [weak self] _ in
                     self?.hideTimer = nil
-                    if !FlowbarSettings.shared.isPinned {
-                        self?.hide()
-                    }
+                    if FlowbarSettings.shared.autoHide { self?.hide() }
                 }
             }
         }
     }
 
-    // MARK: - Global Keyboard Shortcuts (⌥⌘S & ⌥⌘A)
+    // MARK: - Global shortcuts
 
-    private func registerHotKeys() {
-        var eventSpec = EventTypeSpec(
+    private func installHotKeyHandler() {
+        var spec = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
             eventKind: UInt32(kEventHotKeyPressed)
         )
-        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, userData -> OSStatus in
-            guard let userData, let event else { return noErr }
-            var hkID = EventHotKeyID()
+        InstallEventHandler(GetEventDispatcherTarget(), { _, event, userData -> OSStatus in
+            guard let userData, let event else { return OSStatus(eventNotHandledErr) }
+            var hotKeyID = EventHotKeyID()
             GetEventParameter(
                 event,
                 EventParamName(kEventParamDirectObject),
@@ -217,34 +359,57 @@ final class FlowbarSideDockController: ObservableObject {
                 nil,
                 MemoryLayout<EventHotKeyID>.size,
                 nil,
-                &hkID
+                &hotKeyID
             )
+            // Other features install handlers on the same target. Anything
+            // that is not ours has to be handed on.
+            guard hotKeyID.signature == 0x4642_3230,
+                  let shortcut = FlowbarShortcut(rawValue: hotKeyID.id)
+            else { return OSStatus(eventNotHandledErr) }
             let controller = Unmanaged<FlowbarSideDockController>.fromOpaque(userData).takeUnretainedValue()
-            DispatchQueue.main.async {
-                guard FlowbarSettings.shared.hotkeyEnabled else { return }
-                if hkID.id == 1 {
-                    controller.toggle()
-                } else if hkID.id == 2 {
-                    FlowbarScreenAnnotator.shared.beginCaptureAndAnnotate()
-                }
-            }
+            DispatchQueue.main.async { controller.perform(shortcut) }
             return noErr
-        }, 1, &eventSpec, selfPtr, &eventHandlerRef)
-
-        let modifiers = UInt32(optionKey | cmdKey)
-        let sig = OSType(0x46423230) // 'FB20'
-
-        // ⌥⌘S (kVK_ANSI_S = 1) -> Toggle Side Dock
-        RegisterEventHotKey(UInt32(kVK_ANSI_S), modifiers, EventHotKeyID(signature: sig, id: 1), GetApplicationEventTarget(), 0, &hotKeyToggleRef)
-        // ⌥⌘A (kVK_ANSI_A = 0) -> Annotate Screen & Ask AI
-        RegisterEventHotKey(UInt32(kVK_ANSI_A), modifiers, EventHotKeyID(signature: sig, id: 2), GetApplicationEventTarget(), 0, &hotKeyAnnotateRef)
+        }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &eventHandlerRef)
     }
 
-    deinit {
-        if let g = globalMouseMonitor { NSEvent.removeMonitor(g) }
-        if let l = localMouseMonitor { NSEvent.removeMonitor(l) }
-        if let h1 = hotKeyToggleRef { UnregisterEventHotKey(h1) }
-        if let h2 = hotKeyAnnotateRef { UnregisterEventHotKey(h2) }
-        if let eh = eventHandlerRef { RemoveEventHandler(eh) }
+    /// Registers or releases the shortcuts to match the setting.
+    func syncHotKeys() {
+        for ref in hotKeyRefs { UnregisterEventHotKey(ref) }
+        hotKeyRefs.removeAll()
+        guard started, FlowbarSettings.shared.hotkeyEnabled else {
+            failedShortcuts = []
+            return
+        }
+        var failed: [FlowbarShortcut] = []
+        for shortcut in FlowbarShortcut.allCases {
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(
+                UInt32(shortcut.keyCode),
+                shortcut.modifiers,
+                EventHotKeyID(signature: Self.signature, id: shortcut.rawValue),
+                GetEventDispatcherTarget(),
+                0,
+                &ref
+            )
+            if status == noErr, let ref {
+                hotKeyRefs.append(ref)
+            } else {
+                failed.append(shortcut)
+            }
+        }
+        failedShortcuts = failed
+    }
+
+    private func perform(_ shortcut: FlowbarShortcut) {
+        switch shortcut {
+        case .toggle: toggle()
+        case .annotate: run(.annotate)
+        case .dimMore: run(.dim(.up))
+        case .dimLess: run(.dim(.down))
+        case .brighter: run(.brightness(.up))
+        case .darker: run(.brightness(.down))
+        case .clearDimming: run(.clearDimming)
+        case .lock: run(.lock)
+        }
     }
 }

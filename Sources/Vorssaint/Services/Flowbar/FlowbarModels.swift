@@ -105,10 +105,10 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         switch self {
         case .map: return "Map"
         case .chat: return "AI"
-        case .server: return "Server"
+        case .server: return "Team"
         case .tutors: return "Tutors"
         case .apps: return "Apps"
-        case .keys: return "API"
+        case .keys: return "Settings"
         }
     }
 
@@ -119,7 +119,7 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         case .server: return "number.square.fill"
         case .tutors: return "graduationcap.fill"
         case .apps: return "square.grid.2x2.fill"
-        case .keys: return "key.fill"
+        case .keys: return "gearshape.fill"
         }
     }
 }
@@ -233,7 +233,7 @@ struct FlowbarDCChannel: Identifiable, Codable, Equatable {
     var symbol: String
 
     static let defaults: [FlowbarDCChannel] = [
-        FlowbarDCChannel(id: "general", name: "general", topic: "Main discussion hub for everything in Flowbar 2", symbol: "bubble.left.and.text.bubble.right"),
+        FlowbarDCChannel(id: "general", name: "general", topic: "Main discussion for everyone", symbol: "bubble.left.and.text.bubble.right"),
         FlowbarDCChannel(id: "research-and-dev", name: "research-and-dev", topic: "Multi-model debates, notes, and synthesis", symbol: "flask.fill"),
         FlowbarDCChannel(id: "claude-lab", name: "claude-lab", topic: "Saved insights & prompts from Claude", symbol: "sparkles"),
         FlowbarDCChannel(id: "gpt-lab", name: "gpt-lab", topic: "Saved insights & code from GPT", symbol: "brain.head.profile"),
@@ -313,7 +313,7 @@ final class FlowbarSettings: ObservableObject {
         static let edge = "flowbar2.dockEdge"
         static let edgeHoverEnabled = "flowbar2.edgeHoverEnabled"
         static let hotkeyEnabled = "flowbar2.hotkeyEnabled"
-        static let isPinned = "flowbar2.isPinned"
+        static let autoHide = "flowbar2.autoHide"
         static let panelWidth = "flowbar2.panelWidth"
         static let panelDimming = "flowbar2.panelDimming"
         static let screenDimming = "flowbar2.screenDimming"
@@ -336,10 +336,13 @@ final class FlowbarSettings: ObservableObject {
         didSet { d.set(edgeHoverEnabled, forKey: Key.edgeHoverEnabled) }
     }
     @Published var hotkeyEnabled: Bool {
-        didSet { d.set(hotkeyEnabled, forKey: Key.hotkeyEnabled) }
+        didSet {
+            d.set(hotkeyEnabled, forKey: Key.hotkeyEnabled)
+            FlowbarSideDockController.shared.syncHotKeys()
+        }
     }
-    @Published var isPinned: Bool {
-        didSet { d.set(isPinned, forKey: Key.isPinned) }
+    @Published var autoHide: Bool {
+        didSet { d.set(autoHide, forKey: Key.autoHide) }
     }
     @Published var panelWidth: Double {
         didSet { d.set(panelWidth, forKey: Key.panelWidth) }
@@ -360,13 +363,13 @@ final class FlowbarSettings: ObservableObject {
         }
     }
     @Published var claudeAPIKey: String {
-        didSet { d.set(claudeAPIKey, forKey: Key.claudeKey) }
+        didSet { FlowbarKeychain.setString(claudeAPIKey, for: Key.claudeKey) }
     }
     @Published var openAIAPIKey: String {
-        didSet { d.set(openAIAPIKey, forKey: Key.openAIKey) }
+        didSet { FlowbarKeychain.setString(openAIAPIKey, for: Key.openAIKey) }
     }
     @Published var geminiAPIKey: String {
-        didSet { d.set(geminiAPIKey, forKey: Key.geminiKey) }
+        didSet { FlowbarKeychain.setString(geminiAPIKey, for: Key.geminiKey) }
     }
     @Published var claudeModel: String {
         didSet { d.set(claudeModel, forKey: Key.claudeModel) }
@@ -378,7 +381,7 @@ final class FlowbarSettings: ObservableObject {
         didSet { d.set(geminiModel, forKey: Key.geminiModel) }
     }
     @Published var discordWebhookURL: String {
-        didSet { d.set(discordWebhookURL, forKey: Key.discordWebhook) }
+        didSet { FlowbarKeychain.setString(discordWebhookURL, for: Key.discordWebhook) }
     }
     @Published var groupDebateSynthesis: Bool {
         didSet { d.set(groupDebateSynthesis, forKey: Key.debateRounds) }
@@ -408,20 +411,20 @@ final class FlowbarSettings: ObservableObject {
         self.dockEdge = FlowbarDockEdge(rawValue: d.string(forKey: Key.edge) ?? "right") ?? .right
         self.edgeHoverEnabled = d.object(forKey: Key.edgeHoverEnabled) == nil ? true : d.bool(forKey: Key.edgeHoverEnabled)
         self.hotkeyEnabled = d.object(forKey: Key.hotkeyEnabled) == nil ? true : d.bool(forKey: Key.hotkeyEnabled)
-        self.isPinned = d.bool(forKey: Key.isPinned)
+        self.autoHide = d.bool(forKey: Key.autoHide)
         let savedWidth = d.double(forKey: Key.panelWidth)
         self.panelWidth = savedWidth >= 340 ? savedWidth : 420
         let savedPanelDim = d.object(forKey: Key.panelDimming) == nil ? 0.32 : d.double(forKey: Key.panelDimming)
         self.panelDimming = savedPanelDim
         self.screenDimming = d.double(forKey: Key.screenDimming)
         self.warmTint = d.double(forKey: Key.warmTint)
-        self.claudeAPIKey = d.string(forKey: Key.claudeKey) ?? ""
-        self.openAIAPIKey = d.string(forKey: Key.openAIKey) ?? ""
-        self.geminiAPIKey = d.string(forKey: Key.geminiKey) ?? ""
-        self.claudeModel = d.string(forKey: Key.claudeModel) ?? "claude-sonnet-4-20250514"
-        self.openAIModel = d.string(forKey: Key.openAIModel) ?? "gpt-4o"
-        self.geminiModel = d.string(forKey: Key.geminiModel) ?? "gemini-2.5-flash"
-        self.discordWebhookURL = d.string(forKey: Key.discordWebhook) ?? ""
+        self.claudeAPIKey = FlowbarKeychain.migratedString(Key.claudeKey, defaultsKey: Key.claudeKey)
+        self.openAIAPIKey = FlowbarKeychain.migratedString(Key.openAIKey, defaultsKey: Key.openAIKey)
+        self.geminiAPIKey = FlowbarKeychain.migratedString(Key.geminiKey, defaultsKey: Key.geminiKey)
+        self.claudeModel = d.string(forKey: Key.claudeModel) ?? "claude-sonnet-5-6"
+        self.openAIModel = d.string(forKey: Key.openAIModel) ?? "gpt-6.2-sol"
+        self.geminiModel = d.string(forKey: Key.geminiModel) ?? "gemini-3.7-flash"
+        self.discordWebhookURL = FlowbarKeychain.migratedString(Key.discordWebhook, defaultsKey: Key.discordWebhook)
         self.groupDebateSynthesis = d.object(forKey: Key.debateRounds) == nil ? true : d.bool(forKey: Key.debateRounds)
         if let data = d.data(forKey: Key.customTutors),
            let decoded = try? JSONDecoder().decode([FlowbarTutorAgent].self, from: data) {

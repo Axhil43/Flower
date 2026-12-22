@@ -2,16 +2,20 @@
 // Copyright (C) 2026 Flowbar 2 / Vorssaint
 
 import AppKit
-import Combine
 
-/// Controls the screen-level dimming veil and warm focus tint across every
-/// connected display. The overlay windows are completely click-through so they
-/// never intercept mouse or keyboard events.
+/// Draws a click-through dimming veil and warm tint over every display. It is
+/// capped so the screen can never be dimmed to black.
 final class FlowbarDimmingController {
     static let shared = FlowbarDimmingController()
 
+    static let maximumDim = 0.75
+    static let maximumWarmth = 0.45
+    static let veilLevel = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+    static let panelLevel = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
+
     private var overlayWindows: [NSWindow] = []
     private var screenObserver: NSObjectProtocol?
+    private var suspended = false
 
     private init() {
         screenObserver = NotificationCenter.default.addObserver(
@@ -19,8 +23,7 @@ final class FlowbarDimmingController {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
-            self.apply(
+            self?.apply(
                 dim: FlowbarSettings.shared.screenDimming,
                 warmTint: FlowbarSettings.shared.warmTint
             )
@@ -29,43 +32,50 @@ final class FlowbarDimmingController {
 
     func apply(dim: Double, warmTint: Double) {
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            let clampedDim = min(max(dim, 0), 0.78)
-            let clampedWarm = min(max(warmTint, 0), 0.45)
-
-            if clampedDim <= 0.005 && clampedWarm <= 0.005 {
-                self.tearDown()
-                return
-            }
-
-            self.ensureWindows()
-            for (index, screen) in NSScreen.screens.enumerated() where index < self.overlayWindows.count {
-                let window = self.overlayWindows[index]
-                window.setFrame(screen.frame, display: true)
-                let color: NSColor
-                if clampedWarm > 0.005 {
-                    let amberStrength = clampedWarm * 0.6
-                    color = NSColor(
-                        calibratedRed: 0.22 * amberStrength,
-                        green: 0.08 * amberStrength,
-                        blue: 0.0,
-                        alpha: min(clampedDim + clampedWarm * 0.35, 0.82)
-                    )
-                } else {
-                    color = NSColor.black.withAlphaComponent(clampedDim)
-                }
-                window.backgroundColor = color
-                if !window.isVisible {
-                    window.orderFrontRegardless()
-                }
-            }
+            self?.render(dim: dim, warmTint: warmTint)
         }
+    }
+
+    /// Takes the veil down for a moment, so screenshots are not darkened.
+    func suspend() {
+        suspended = true
+        tearDown()
+    }
+
+    func resume() {
+        suspended = false
+        apply(dim: FlowbarSettings.shared.screenDimming, warmTint: FlowbarSettings.shared.warmTint)
     }
 
     func reset() {
         FlowbarSettings.shared.screenDimming = 0
         FlowbarSettings.shared.warmTint = 0
-        tearDown()
+    }
+
+    private func render(dim: Double, warmTint: Double) {
+        guard !suspended else { return }
+        let black = min(max(dim, 0), Self.maximumDim)
+        let warm = min(max(warmTint, 0), Self.maximumWarmth)
+        guard black > 0.005 || warm > 0.005 else {
+            tearDown()
+            return
+        }
+        // Amber laid over black, expressed as one colour.
+        let amber = warm * 0.5 * (1 - black)
+        let alpha = black + amber
+        let color = NSColor(
+            srgbRed: CGFloat(amber / alpha),
+            green: CGFloat(0.45 * amber / alpha),
+            blue: 0,
+            alpha: CGFloat(min(alpha, 0.8))
+        )
+
+        ensureWindows()
+        for (window, screen) in zip(overlayWindows, NSScreen.screens) {
+            window.setFrame(screen.frame, display: true)
+            window.backgroundColor = color
+            if !window.isVisible { window.orderFrontRegardless() }
+        }
     }
 
     private func ensureWindows() {
@@ -73,21 +83,21 @@ final class FlowbarDimmingController {
         if overlayWindows.count == screens.count { return }
         tearDown()
         for screen in screens {
-            let panel = NSWindow(
+            let window = NSWindow(
                 contentRect: screen.frame,
                 styleMask: [.borderless],
                 backing: .buffered,
-                defer: false,
-                screen: screen
+                defer: false
             )
-            panel.isReleasedWhenClosed = false
-            panel.isOpaque = false
-            panel.hasShadow = false
-            panel.ignoresMouseEvents = true
-            panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue - 2)
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-            panel.backgroundColor = .clear
-            overlayWindows.append(panel)
+            window.isReleasedWhenClosed = false
+            window.isOpaque = false
+            window.hasShadow = false
+            window.ignoresMouseEvents = true
+            window.level = Self.veilLevel
+            window.sharingType = .none
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            window.backgroundColor = .clear
+            overlayWindows.append(window)
         }
     }
 
