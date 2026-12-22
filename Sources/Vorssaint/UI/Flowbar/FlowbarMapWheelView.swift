@@ -63,13 +63,13 @@ struct FlowbarMapWheelView: View {
             ),
             MapNode(
                 id: "server",
-                title: "DC Server",
-                subtitle: "\(server.channels.count) channels · \(server.messages.count) posts",
+                title: "Server",
+                subtitle: server.isUnlocked ? "\(server.channels.count) channels · \(server.messages.count) posts" : "Locked. Opens with Touch ID or your password.",
                 angleDeg: 66,
                 color: Color(red: 0.35, green: 0.40, blue: 0.95),
                 iconName: nil,
                 sfSymbol: "number.square.fill",
-                badge: "#\(server.channels.count)",
+                badge: server.isUnlocked ? "#\(server.channels.count)" : "🔒",
                 action: { dock.selectedTab = .server }
             ),
             MapNode(
@@ -115,10 +115,10 @@ struct FlowbarMapWheelView: View {
                 ZStack {
                     // Subtle tactical rings
                     Circle()
-                        .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                        .stroke(FlowerStyle.fill, lineWidth: 1)
                         .frame(width: 268, height: 268)
                     Circle()
-                        .stroke(Color.white.opacity(0.09), style: StrokeStyle(lineWidth: 1, dash: [4, 6]))
+                        .stroke(FlowerStyle.fill, style: StrokeStyle(lineWidth: 1, dash: [4, 6]))
                         .frame(width: 228, height: 228)
                     Circle()
                         .fill(
@@ -147,7 +147,7 @@ struct FlowbarMapWheelView: View {
                             let isHot = hoveredID == node.id
                             context.stroke(
                                 path,
-                                with: .color(isHot ? node.color.opacity(0.85) : Color.white.opacity(0.14)),
+                                with: .color(isHot ? node.color.opacity(0.85) : Color.primary.opacity(0.14)),
                                 lineWidth: isHot ? 2.5 : 1
                             )
                         }
@@ -168,7 +168,7 @@ struct FlowbarMapWheelView: View {
                                 .font(.system(size: 10.5, weight: .heavy))
                                 .foregroundStyle(.white)
                             Text("All Models")
-                                .font(.system(size: 8.5, weight: .medium))
+                                .font(.system(size: 10.5, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.82))
                         }
                         .frame(width: 90, height: 90)
@@ -221,7 +221,7 @@ struct FlowbarMapWheelView: View {
                                         }
                                     }
                                     Text(node.badge)
-                                        .font(.system(size: 7.5, weight: .heavy))
+                                        .font(.system(size: 10, weight: .heavy))
                                         .padding(.horizontal, 4)
                                         .padding(.vertical, 1)
                                         .background(node.color, in: Capsule())
@@ -229,7 +229,7 @@ struct FlowbarMapWheelView: View {
                                         .offset(x: 6, y: -4)
                                 }
                                 Text(node.title)
-                                    .font(.system(size: 9.5, weight: .bold))
+                                    .font(.system(size: 10.5, weight: .bold))
                                     .foregroundStyle(.primary)
                             }
                             .scaleEffect(isHot ? 1.14 : 1.0)
@@ -251,7 +251,7 @@ struct FlowbarMapWheelView: View {
                 // Quick Separate Chats Strip
                 VStack(alignment: .leading, spacing: 6) {
                     Text("SEPARATE CHATS")
-                        .font(.system(size: 9.5, weight: .heavy))
+                        .font(.system(size: 10.5, weight: .heavy))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 2)
 
@@ -271,14 +271,14 @@ struct FlowbarMapWheelView: View {
                                                 .foregroundStyle(provider.accentColor)
                                         )
                                     Text(provider.shortName)
-                                        .font(.system(size: 9.5, weight: .bold))
+                                        .font(.system(size: 10.5, weight: .bold))
                                     Circle()
                                         .fill(settings.hasKey(for: provider) ? Color.green : Color.orange.opacity(0.75))
                                         .frame(width: 5, height: 5)
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
-                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 11))
+                                .background(FlowerStyle.fill, in: RoundedRectangle(cornerRadius: 11))
                                 .overlay(RoundedRectangle(cornerRadius: 11).stroke(provider.accentColor.opacity(0.25), lineWidth: 1))
                             }
                             .buttonStyle(.plain)
@@ -316,7 +316,7 @@ struct FlowbarMapWheelView: View {
             Spacer()
         }
         .padding(10)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+        .background(FlowerStyle.fill, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(info.color.opacity(0.25), lineWidth: 1))
     }
 }

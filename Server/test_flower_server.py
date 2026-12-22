@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import json
+import os
+import stat
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+
+import flower_server as fs
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.store = fs.Store(os.path.join(self.directory.name, "data"))
+        self.server = fs.make_server(self.store, "127.0.0.1", 0)
+        fs.Handler.log_message = lambda *args: None
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = "http://127.0.0.1:%d/v1/" % self.server.server_address[1]
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.directory.cleanup()
+
+    def call(self, path, body=None, token=None):
+        request = urllib.request.Request(
+            self.base + path, data=None if body is None else json.dumps(body).encode()
+        )
+        if token:
+            request.add_header("Authorization", "Bearer " + token)
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return response.status, json.load(response)
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, json.load(error)
+
+    def member(self, name="Sam", approve=True):
+        status, data = self.call("join", {"code": self.store.invite(), "name": name})
+        self.assertEqual(status, 201)
+        if approve:
+            self.store.set_status(data["member_id"], "approved")
+        return data
+
+    def test_nothing_is_readable_without_a_token(self):
+        for path in ("channels", "messages?channel=general", "me"):
+            self.assertEqual(self.call(path)[0], 401)
+        self.assertEqual(self.call("messages", {"channel": "general", "text": "x"})[0], 401)
+        self.assertEqual(self.call("channels", token="guess")[0], 401)
+
+    def test_join_needs_a_valid_single_use_code(self):
+        self.assertEqual(self.call("join", {"code": "nope", "name": "Eve"})[0], 403)
+        code = self.store.invite()
+        self.assertEqual(self.call("join", {"code": code, "name": "Sam"})[0], 201)
+        self.assertEqual(self.call("join", {"code": code, "name": "Eve"})[0], 403)
+
+    def test_expired_code_is_refused(self):
+        self.assertIsNone(self.store.join(self.store.invite(hours=-1), "Eve"))
+
+    def test_pending_member_waits_for_the_developer(self):
+        data = self.member(approve=False)
+        self.assertEqual(self.call("me", token=data["token"])[1]["status"], "pending")
+        self.assertEqual(self.call("channels", token=data["token"])[0], 403)
+        self.store.set_status(data["member_id"], "approved")
+        self.assertEqual(self.call("channels", token=data["token"])[0], 200)
+
+    def test_revoking_cuts_access_at_once(self):
+        data = self.member()
+        self.store.set_status(data["member_id"], "revoked")
+        self.assertEqual(self.call("channels", token=data["token"])[0], 403)
+        self.assertEqual(self.call("me", token=data["token"])[0], 403)
+
+    def test_post_and_read_with_author_from_the_token(self):
+        token = self.member("Sam")["token"]
+        body = {"channel": "general", "text": "hello", "author": "Developer", "role": "Claude"}
+        self.assertEqual(self.call("messages", body, token)[0], 201)
+        messages = self.call("messages?channel=general", token=token)[1]["messages"]
+        self.assertEqual([(m["author"], m["role"], m["text"]) for m in messages], [("Sam", "Claude", "hello")])
+
+    def test_bad_input_is_rejected(self):
+        token = self.member()["token"]
+        for body in (
+            {"channel": "general", "text": "  "},
+            {"channel": "general", "text": "x", "role": "System"},
+            {"channel": "general", "text": "x", "role": []},
+            {"channel": "general", "text": 5},
+            {"channel": "general", "text": "\ud800"},
+        ):
+            self.assertEqual(self.call("messages", body, token)[0], 400, body)
+        self.assertEqual(self.call("messages", {"channel": "none", "text": "x"}, token)[0], 404)
+        self.assertEqual(self.call("channels", {"name": "Bad Name"}, token)[0], 400)
+
+    def test_guessing_is_rate_limited_but_members_are_not(self):
+        token = self.member()["token"]
+        codes = [self.call("join", {"code": "x", "name": "Eve"})[0] for _ in range(12)]
+        self.assertEqual(codes[-1], 429)
+        self.assertEqual(self.call("channels", token=token)[0], 200)
+
+    def test_secrets_are_hashed_and_private(self):
+        token = self.member()["token"]
+        with open(self.store.path, "rb") as handle:
+            self.assertNotIn(token.encode(), handle.read())
+        self.assertEqual(stat.S_IMODE(os.stat(self.store.path).st_mode), 0o600)
+
+    def test_refuses_the_network_without_tls(self):
+        with self.assertRaises(SystemExit):
+            fs.make_server(self.store, "0.0.0.0", 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

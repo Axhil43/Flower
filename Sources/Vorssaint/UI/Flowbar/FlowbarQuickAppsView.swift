@@ -66,7 +66,7 @@ struct FlowbarQuickAppsView: View {
                                     .font(.system(size: 10, weight: selected ? .bold : .medium))
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 4)
-                                    .background(selected ? Color.accentColor.opacity(0.28) : Color.white.opacity(0.06), in: Capsule())
+                                    .background(selected ? Color.accentColor.opacity(0.28) : FlowerStyle.fill, in: Capsule())
                                     .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                             }
                             .buttonStyle(.plain)
@@ -106,13 +106,13 @@ struct FlowbarQuickAppsView: View {
                                         .font(.system(size: 10, weight: .semibold))
                                         .lineLimit(1)
                                     Text(app.category)
-                                        .font(.system(size: 8.5))
+                                        .font(.system(size: 10.5))
                                         .foregroundStyle(.secondary)
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 9)
-                                .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                                .background(FlowerStyle.fill, in: RoundedRectangle(cornerRadius: 12))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(FlowerStyle.fill, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -148,17 +148,25 @@ struct FlowbarQuickAppsView: View {
 private struct FlowbarWebMirrorView: NSViewRepresentable {
     let url: URL
 
+    final class Coordinator {
+        var requested: URL?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeNSView(context: Context) -> WKWebView {
-        let cfg = WKWebViewConfiguration()
-        cfg.websiteDataStore = .default()
-        let web = WKWebView(frame: .zero, configuration: cfg)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        let web = WKWebView(frame: .zero, configuration: configuration)
+        context.coordinator.requested = url
         web.load(URLRequest(url: url))
         return web
     }
 
-    func updateNSView(_ nsView: WKWebView, context: Context) {
-        if nsView.url != url {
-            nsView.load(URLRequest(url: url))
-        }
+    func updateNSView(_ web: WKWebView, context: Context) {
+        // Compare with what was asked for, not where the user has browsed to.
+        guard context.coordinator.requested != url else { return }
+        context.coordinator.requested = url
+        web.load(URLRequest(url: url))
     }
 }

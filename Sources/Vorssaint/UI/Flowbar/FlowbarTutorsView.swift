@@ -78,7 +78,7 @@ struct FlowbarTutorsView: View {
                         }
                     }
                     .padding(10)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                    .background(FlowerStyle.fill, in: RoundedRectangle(cornerRadius: 12))
                 }
 
                 ForEach(settings.allTutors) { tutor in
@@ -98,7 +98,7 @@ struct FlowbarTutorsView: View {
                                     .font(.system(size: 12, weight: .bold))
                                 if active {
                                     Text("ACTIVE")
-                                        .font(.system(size: 7.5, weight: .heavy))
+                                        .font(.system(size: 10, weight: .heavy))
                                         .padding(.horizontal, 4.5)
                                         .padding(.vertical, 1.5)
                                         .background(Color.green.opacity(0.25), in: Capsule())
@@ -119,10 +119,10 @@ struct FlowbarTutorsView: View {
                         .controlSize(.small)
                     }
                     .padding(9)
-                    .background(Color.white.opacity(active ? 0.09 : 0.05), in: RoundedRectangle(cornerRadius: 12))
+                    .background(Color.primary.opacity(active ? 0.09 : 0.05), in: RoundedRectangle(cornerRadius: 12))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12)
-                            .stroke(active ? tutor.accentColor.opacity(0.5) : Color.white.opacity(0.08), lineWidth: 1)
+                            .stroke(active ? tutor.accentColor.opacity(0.5) : FlowerStyle.fill, lineWidth: 1)
                     )
                 }
             }

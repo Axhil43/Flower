@@ -28,6 +28,11 @@ struct FlowbarStroke: Identifiable {
     var points: [CGPoint]
 }
 
+/// Borderless windows refuse keyboard focus by default, which would break Esc.
+private final class FlowbarAnnotationWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+}
+
 /// Captures the current screen and opens a full-screen interactive annotation
 /// overlay so users can mark up any region and send it straight to Claude, GPT,
 /// Gemini, the R&D Group Chat, or the DC Server `#screenshots` channel.
@@ -35,24 +40,42 @@ final class FlowbarScreenAnnotator {
     static let shared = FlowbarScreenAnnotator()
 
     private var overlayWindow: NSWindow?
+    private var capturing = false
     private init() {}
 
     func beginCaptureAndAnnotate() {
+        // One annotation at a time.
+        guard overlayWindow == nil, !capturing else { return }
+        guard CGPreflightScreenCaptureAccess() else {
+            _ = CGRequestScreenCaptureAccess()
+            FlowbarSideDockController.shared.show(tab: .keys)
+            return
+        }
+        capturing = true
+        let pointer = NSEvent.mouseLocation
+        let index = NSScreen.screens.firstIndex(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? 0
         let wasVisible = FlowbarSideDockController.shared.isVisible
         if wasVisible { FlowbarSideDockController.shared.hide() }
+        FlowbarDimmingController.shared.suspend()
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
-            self?.captureAndPresent()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.captureAndPresent(screenIndex: index)
         }
     }
 
-    private func captureAndPresent() {
+    private func captureAndPresent(screenIndex: Int) {
         let tempURL = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("flowbar2-capture-\(UUID().uuidString).png")
+        defer {
+            capturing = false
+            try? FileManager.default.removeItem(at: tempURL)
+            FlowbarDimmingController.shared.resume()
+        }
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        process.arguments = ["-x", "-t", "png", tempURL.path]
+        // screencapture numbers displays from 1, main display first.
+        process.arguments = ["-x", "-t", "png", "-D", "\(screenIndex + 1)", tempURL.path]
 
         do {
             try process.run()
@@ -62,19 +85,18 @@ final class FlowbarScreenAnnotator {
             return
         }
 
-        guard let image = NSImage(contentsOf: tempURL) else {
+        guard let data = try? Data(contentsOf: tempURL), let image = NSImage(data: data) else {
             NSSound.beep()
             return
         }
-        try? FileManager.default.removeItem(at: tempURL)
 
-        let screen = NSScreen.main ?? NSScreen.screens[0]
-        let window = NSWindow(
+        let screens = NSScreen.screens
+        let screen = screens.indices.contains(screenIndex) ? screens[screenIndex] : screens[0]
+        let window = FlowbarAnnotationWindow(
             contentRect: screen.frame,
             styleMask: [.borderless],
             backing: .buffered,
-            defer: false,
-            screen: screen
+            defer: false
         )
         window.level = .screenSaver
         window.isOpaque = true
@@ -115,6 +137,7 @@ final class FlowbarScreenAnnotator {
         )
         window.contentView = NSHostingView(rootView: root)
         overlayWindow = window
+        window.setFrame(screen.frame, display: true)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }

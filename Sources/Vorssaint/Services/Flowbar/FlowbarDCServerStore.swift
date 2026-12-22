@@ -1,152 +1,427 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Flowbar 2 / Vorssaint
 
-import Foundation
+import AppKit
+import CryptoKit
+import LocalAuthentication
 
-/// Persistent local Discord-style discussion server ("Flowbar R&D Server")
-/// with channels, pins, screenshot attachments, and optional outbound Discord
-/// webhook syncing.
+enum FlowbarServerMode: String, CaseIterable {
+    /// Notes kept on this Mac, encrypted.
+    case local
+    /// A shared Flower server that the developer controls.
+    case team
+}
+
+/// The chat server behind the Team tab. It opens only after Touch ID or the
+/// Mac password, and locks itself on sleep, on screen lock, and after the panel
+/// has been closed for a while. Every member of this class is used on the main
+/// thread.
 final class FlowbarDCServerStore: ObservableObject {
     static let shared = FlowbarDCServerStore()
 
-    @Published var channels: [FlowbarDCChannel]
-    @Published var selectedChannelId: String = "research-and-dev"
-    @Published var messages: [FlowbarDCMessage]
-    @Published var lastWebhookStatus: String?
+    private static let modeKey = "flowbar2.serverMode"
+    private static let urlKey = "flowbar2.serverURL"
+    private static let tokenKey = "flowbar2.serverToken"
+    private static let cipherKey = "flowbar2.serverCipherKey"
+    private static let idleLockDelay: TimeInterval = 300
+
+    @Published private(set) var isUnlocked = false
+    @Published private(set) var channels: [FlowbarDCChannel] = []
+    @Published private(set) var messages: [FlowbarDCMessage] = []
+    @Published var selectedChannelId = "research-and-dev"
+    @Published private(set) var notice: String?
+    @Published private(set) var mode: FlowbarServerMode
+    /// Team mode only: "none", "pending", "approved" or "revoked".
+    @Published private(set) var membership = "none"
+    @Published private(set) var serverAddress: String
+
+    private var key: SymmetricKey?
+    private var token = ""
+    private var idleTimer: Timer?
+    private var authenticating = false
+    private var afterUnlock: [() -> Void] = []
+    /// Bumped on every lock or mode change, so late network replies are dropped.
+    private var session = 0
 
     private struct Snapshot: Codable {
         var channels: [FlowbarDCChannel]
         var messages: [FlowbarDCMessage]
     }
 
-    private var fileURL: URL {
+    private var directory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        let dir = base.appendingPathComponent("Flowbar2", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("dc-server.json")
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        let directory = base.appendingPathComponent("Flowbar2", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
     }
 
+    private var sealedURL: URL { directory.appendingPathComponent("dc-server.enc") }
+    private var plainURL: URL { directory.appendingPathComponent("dc-server.json") }
+
     private init() {
-        if let data = try? Data(contentsOf: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("Flowbar2/dc-server.json")),
-           let snap = try? JSONDecoder().decode(Snapshot.self, from: data) {
-            self.channels = snap.channels.isEmpty ? FlowbarDCChannel.defaults : snap.channels
-            self.messages = snap.messages
-        } else {
-            self.channels = FlowbarDCChannel.defaults
-            self.messages = [
-                FlowbarDCMessage(
-                    channelId: "general",
-                    author: "Flowbar 2",
-                    roleTag: "System",
-                    text: "Welcome to your built-in **DC Server**. Save research threads, send AI outputs from Claude / GPT / Gemini, and collect annotated screenshots across channels.",
-                    isPinned: true
-                ),
-                FlowbarDCMessage(
-                    channelId: "research-and-dev",
-                    author: "R&D Bot",
-                    roleTag: "R&D Bot",
-                    text: "Tip: Use the **Send to Server** button on any AI message to archive and discuss it here. Configure a Discord Webhook in the **API** tab to mirror posts to a real Discord channel.",
-                    isPinned: true
-                )
-            ]
+        let defaults = UserDefaults.standard
+        mode = FlowbarServerMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .local
+        serverAddress = defaults.string(forKey: Self.urlKey) ?? ""
+
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification,
+                     NSWorkspace.screensDidSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.lock()
+            }
+        }
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.lock()
         }
     }
 
     var selectedChannel: FlowbarDCChannel {
-        channels.first(where: { $0.id == selectedChannelId }) ?? channels[0]
+        channels.first(where: { $0.id == selectedChannelId })
+            ?? channels.first
+            ?? FlowbarDCChannel.defaults[0]
     }
 
     func messages(in channelId: String, search: String = "") -> [FlowbarDCMessage] {
         let base = messages.filter { $0.channelId == channelId }
-        let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return base }
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !query.isEmpty else { return base }
         return base.filter {
-            $0.text.lowercased().contains(q) || $0.author.lowercased().contains(q) || $0.roleTag.lowercased().contains(q)
+            $0.text.lowercased().contains(query) || $0.author.lowercased().contains(query)
         }
     }
 
+    // MARK: - Lock
+
+    func unlock(then action: (() -> Void)? = nil) {
+        if isUnlocked {
+            action?()
+            return
+        }
+        if let action { afterUnlock.append(action) }
+        guard !authenticating else { return }
+
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            afterUnlock.removeAll()
+            notice = "Set a password on this Mac to use the chat server."
+            return
+        }
+        authenticating = true
+        context.evaluatePolicy(.deviceOwnerAuthentication,
+                               localizedReason: "open the Flower chat server") { [weak self] success, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.authenticating = false
+                let waiting = self.afterUnlock
+                self.afterUnlock = []
+                guard success, self.open() else { return }
+                waiting.forEach { $0() }
+            }
+        }
+    }
+
+    func lock() {
+        session += 1
+        idleTimer?.invalidate()
+        idleTimer = nil
+        afterUnlock.removeAll()
+        isUnlocked = false
+        channels = []
+        messages = []
+        key = nil
+        token = ""
+        notice = nil
+    }
+
+    func panelDidShow() {
+        idleTimer?.invalidate()
+        idleTimer = nil
+    }
+
+    func panelDidHide() {
+        idleTimer?.invalidate()
+        idleTimer = Timer.scheduledTimer(withTimeInterval: Self.idleLockDelay, repeats: false) { [weak self] _ in
+            self?.lock()
+        }
+    }
+
+    private func open() -> Bool {
+        notice = nil
+        session += 1
+        switch mode {
+        case .local:
+            guard openLocal() else { return false }
+        case .team:
+            token = FlowbarKeychain.string(Self.tokenKey)
+            membership = token.isEmpty ? "none" : "pending"
+            channels = FlowbarDCChannel.defaults
+            messages = []
+        }
+        isUnlocked = true
+        if mode == .team { refreshTeam() }
+        return true
+    }
+
+    func switchMode(to next: FlowbarServerMode) {
+        guard next != mode else { return }
+        let wasUnlocked = isUnlocked
+        lock()
+        mode = next
+        membership = "none"
+        UserDefaults.standard.set(next.rawValue, forKey: Self.modeKey)
+        // Already authenticated a moment ago, so no second prompt.
+        if wasUnlocked { _ = open() }
+    }
+
+    // MARK: - Encrypted notes on this Mac
+
+    private func openLocal() -> Bool {
+        let manager = FileManager.default
+        if manager.fileExists(atPath: sealedURL.path) {
+            // Never make a new key or overwrite a file that cannot be read.
+            guard let stored = FlowbarKeychain.data(Self.cipherKey),
+                  let sealed = try? Data(contentsOf: sealedURL),
+                  let box = try? AES.GCM.SealedBox(combined: sealed),
+                  let plain = try? AES.GCM.open(box, using: SymmetricKey(data: stored)),
+                  let snapshot = try? JSONDecoder().decode(Snapshot.self, from: plain) else {
+                notice = "The saved chat could not be decrypted. The file was left untouched."
+                return false
+            }
+            key = SymmetricKey(data: stored)
+            channels = snapshot.channels.isEmpty ? FlowbarDCChannel.defaults : snapshot.channels
+            messages = snapshot.messages
+            return true
+        }
+
+        if let stored = FlowbarKeychain.data(Self.cipherKey) {
+            key = SymmetricKey(data: stored)
+        } else {
+            let fresh = SymmetricKey(size: .bits256)
+            guard FlowbarKeychain.set(fresh.withUnsafeBytes { Data($0) }, for: Self.cipherKey) else {
+                notice = "The keychain refused to store the encryption key."
+                return false
+            }
+            key = fresh
+        }
+
+        var snapshot = Snapshot(channels: FlowbarDCChannel.defaults, messages: [])
+        let hasPlain = manager.fileExists(atPath: plainURL.path)
+        if hasPlain {
+            guard let data = try? Data(contentsOf: plainURL),
+                  let old = try? JSONDecoder().decode(Snapshot.self, from: data) else {
+                notice = "The old chat file could not be read. It was left untouched."
+                return false
+            }
+            snapshot = old
+        }
+        channels = snapshot.channels.isEmpty ? FlowbarDCChannel.defaults : snapshot.channels
+        messages = snapshot.messages
+        if hasPlain {
+            guard save() else { return false }
+            try? manager.removeItem(at: plainURL)
+        }
+        return true
+    }
+
+    @discardableResult
+    private func save() -> Bool {
+        guard mode == .local, let key else { return false }
+        do {
+            let plain = try JSONEncoder().encode(Snapshot(channels: channels, messages: messages))
+            guard let sealed = try AES.GCM.seal(plain, using: key).combined else { return false }
+            try sealed.write(to: sealedURL, options: .atomic)
+            return true
+        } catch {
+            notice = "Could not save the chat: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    // MARK: - Posting
+
+    /// Posting while locked asks to unlock first.
     func post(
         channelId: String? = nil,
         author: String = "You",
         roleTag: String = "You",
         text: String,
-        attachmentBase64PNG: String? = nil,
-        syncToWebhook: Bool = true
+        attachmentBase64PNG: String? = nil
     ) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || attachmentBase64PNG != nil else { return }
         let target = channelId ?? selectedChannelId
-        let msg = FlowbarDCMessage(
-            channelId: target,
-            author: author,
-            roleTag: roleTag,
-            text: trimmed.isEmpty ? "(Annotated screenshot)" : trimmed,
-            attachmentBase64PNG: attachmentBase64PNG
-        )
-        messages.append(msg)
-        save()
-        if syncToWebhook {
-            pushToWebhookIfConfigured(channel: target, author: author, text: msg.text)
+        let body = trimmed.isEmpty ? "(Annotated screenshot)" : trimmed
+
+        unlock { [weak self] in
+            guard let self else { return }
+            self.selectedChannelId = target
+            switch self.mode {
+            case .local:
+                self.messages.append(FlowbarDCMessage(
+                    channelId: target, author: author, roleTag: roleTag,
+                    text: body, attachmentBase64PNG: attachmentBase64PNG
+                ))
+                self.save()
+                self.pushToWebhookIfConfigured(channel: target, author: author, text: body)
+            case .team:
+                let role = ["Claude", "GPT", "Gemini", "R&D"].contains(roleTag) ? roleTag : "You"
+                self.withTeam { client in
+                    try await client.post(channel: target, text: body, role: role, attachment: attachmentBase64PNG)
+                    return { $0.refreshTeam() }
+                }
+            }
         }
     }
 
     func addChannel(name: String, topic: String) {
-        let slug = name
+        let slug = String(name
             .lowercased()
             .replacingOccurrences(of: " ", with: "-")
-            .filter { $0.isLetter || $0.isNumber || $0 == "-" }
-        guard !slug.isEmpty, !channels.contains(where: { $0.id == slug }) else { return }
-        channels.append(FlowbarDCChannel(
-            id: slug,
-            name: slug,
-            topic: topic.isEmpty ? "Custom discussion channel" : topic,
-            symbol: "number"
-        ))
+            .filter { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == "-" }
+            .prefix(40))
+        guard isUnlocked, !slug.isEmpty, !channels.contains(where: { $0.id == slug }) else { return }
+        let about = topic.isEmpty ? "Custom discussion channel" : topic
         selectedChannelId = slug
-        save()
+        switch mode {
+        case .local:
+            channels.append(FlowbarDCChannel(id: slug, name: slug, topic: about, symbol: "number"))
+            save()
+        case .team:
+            withTeam { client in
+                try await client.addChannel(name: slug, topic: about)
+                return { $0.refreshTeam() }
+            }
+        }
     }
 
     func togglePin(messageId: UUID) {
-        guard let idx = messages.firstIndex(where: { $0.id == messageId }) else { return }
-        messages[idx].isPinned.toggle()
+        guard mode == .local, let index = messages.firstIndex(where: { $0.id == messageId }) else { return }
+        messages[index].isPinned.toggle()
         save()
     }
 
     func delete(messageId: UUID) {
+        guard mode == .local else { return }
         messages.removeAll { $0.id == messageId }
         save()
     }
 
-    func save() {
-        let snap = Snapshot(channels: channels, messages: messages)
-        if let data = try? JSONEncoder().encode(snap) {
-            try? data.write(to: fileURL, options: .atomic)
+    // MARK: - Shared server
+
+    func join(address: String, code: String, name: String) {
+        guard let url = FlowbarServerClient.url(from: address) else {
+            notice = "Use an https:// address (http only works for this Mac)."
+            return
+        }
+        let invite = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let started = session
+        Task { @MainActor in
+            do {
+                let joined = try await FlowbarServerClient(base: url).join(code: invite, name: name)
+                // The code is spent, so the token is kept even if the panel locked meanwhile.
+                guard FlowbarKeychain.setString(joined.token, for: Self.tokenKey) else {
+                    notice = "The keychain refused to store your access token."
+                    return
+                }
+                serverAddress = url.absoluteString
+                UserDefaults.standard.set(serverAddress, forKey: Self.urlKey)
+                guard started == session else { return }
+                token = joined.token
+                membership = joined.status
+                notice = nil
+            } catch {
+                if started == session { notice = error.localizedDescription }
+            }
+        }
+    }
+
+    func leaveServer() {
+        session += 1
+        FlowbarKeychain.setString("", for: Self.tokenKey)
+        token = ""
+        membership = "none"
+        messages = []
+        notice = nil
+    }
+
+    func refreshTeam() {
+        guard isUnlocked, mode == .team, !token.isEmpty else { return }
+        let channel = selectedChannelId
+        withTeam { client in
+            let me = try await client.me()
+            guard me.status == "approved" else {
+                return { $0.membership = me.status }
+            }
+            let rooms = try await client.channels()
+            let posts = try await client.messages(in: channel)
+            return { store in
+                store.membership = me.status
+                store.channels = rooms.map {
+                    FlowbarDCChannel(id: $0.name, name: $0.name, topic: $0.topic, symbol: "number")
+                }
+                store.messages = posts.map {
+                    FlowbarDCMessage(
+                        id: $0.id, channelId: $0.channel, author: $0.author, roleTag: $0.role,
+                        text: $0.text, timestamp: Date(timeIntervalSince1970: $0.ts),
+                        attachmentBase64PNG: $0.attachment
+                    )
+                }
+            }
+        }
+    }
+
+    /// Runs a request, then applies its result only if nothing has locked or
+    /// switched the store in the meantime.
+    private func withTeam(
+        _ work: @escaping (FlowbarServerClient) async throws -> (FlowbarDCServerStore) -> Void
+    ) {
+        guard let url = FlowbarServerClient.url(from: serverAddress), !token.isEmpty else {
+            notice = "Join a server first."
+            return
+        }
+        let client = FlowbarServerClient(base: url, token: token)
+        let started = session
+        Task { @MainActor in
+            do {
+                let apply = try await work(client)
+                guard started == session else { return }
+                notice = nil
+                apply(self)
+            } catch {
+                guard started == session else { return }
+                if (error as? FlowbarServerClient.Failure)?.status == 403 {
+                    messages = []
+                    membership = "revoked"
+                }
+                notice = error.localizedDescription
+            }
         }
     }
 
     private func pushToWebhookIfConfigured(channel: String, author: String, text: String) {
         let raw = FlowbarSettings.shared.discordWebhookURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !raw.isEmpty, let url = URL(string: raw) else { return }
+        guard let url = URL(string: raw), url.scheme?.lowercased() == "https" else { return }
 
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
         let payload: [String: Any] = [
-            "username": "Flowbar 2 · #\(channel) · \(author)",
+            "username": "Flower · #\(channel) · \(author)",
             "content": String(text.prefix(1900))
         ]
-        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
 
-        URLSession.shared.dataTask(with: req) { [weak self] _, resp, err in
+        URLSession.shared.dataTask(with: request) { [weak self] _, response, error in
             DispatchQueue.main.async {
-                if let err {
-                    self?.lastWebhookStatus = "Webhook failed: \(err.localizedDescription)"
-                } else if let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) {
-                    self?.lastWebhookStatus = "Synced to Discord ✓"
-                } else {
-                    self?.lastWebhookStatus = "Webhook rejected"
+                guard let self, self.isUnlocked else { return }
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if error != nil || !(200...299).contains(code) {
+                    self.notice = "The Discord webhook did not accept the message."
                 }
             }
         }.resume()

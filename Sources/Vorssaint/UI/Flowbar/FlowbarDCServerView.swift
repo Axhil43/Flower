@@ -5,81 +5,151 @@ import SwiftUI
 
 struct FlowbarDCServerView: View {
     @ObservedObject private var store = FlowbarDCServerStore.shared
+    @ObservedObject private var dock = FlowbarSideDockController.shared
     @State private var composer = ""
     @State private var search = ""
     @State private var showingNewChannel = false
     @State private var newChannelName = ""
     @State private var newChannelTopic = ""
-
-    private var visibleMessages: [FlowbarDCMessage] {
-        store.messages(in: store.selectedChannelId, search: search)
-    }
+    @State private var address = ""
+    @State private var inviteCode = ""
+    @State private var memberName = ""
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Server Header
-            HStack(spacing: 8) {
-                Image(systemName: "server.rack")
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundStyle(Color(red: 0.42, green: 0.48, blue: 1.0))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Flower R&D Server")
-                        .font(.system(size: 11.5, weight: .bold))
-                    Text("#\(store.selectedChannel.name) · \(store.selectedChannel.topic)")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-                Button {
-                    showingNewChannel.toggle()
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color.accentColor)
-                }
-                .buttonStyle(.plain)
-                .help("Create channel")
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-
-            // Horizontal Channel Rail
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    ForEach(store.channels) { ch in
-                        let selected = store.selectedChannelId == ch.id
-                        Button {
-                            store.selectedChannelId = ch.id
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text("#")
-                                    .foregroundStyle(.secondary)
-                                Text(ch.name)
-                                    .font(.system(size: 10, weight: selected ? .bold : .medium))
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4.5)
-                            .background(
-                                selected ? Color(red: 0.35, green: 0.40, blue: 0.95).opacity(0.32) : Color.white.opacity(0.06),
-                                in: Capsule()
-                            )
-                        }
-                        .buttonStyle(.plain)
+        Group {
+            if !store.isUnlocked {
+                lockScreen
+            } else {
+                VStack(spacing: 8) {
+                    modeRow
+                    if store.mode == .team && store.membership != "approved" {
+                        teamAccess
+                    } else {
+                        chat
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
             }
+        }
+        .task {
+            // New posts from others arrive while this tab is on screen.
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                if dock.isVisible && dock.selectedTab == .server { store.refreshTeam() }
+            }
+        }
+    }
+
+    private var lockScreen: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 26))
+                .foregroundStyle(FlowerStyle.accent)
+            Text("Chat server locked")
+                .font(.system(size: 14, weight: .semibold))
+            Text("Opens with Touch ID or your Mac password.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Button("Unlock") { store.unlock() }
+                .buttonStyle(.borderedProminent)
+            notice
+        }
+        .padding(FlowerStyle.pad)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var modeRow: some View {
+        HStack(spacing: 6) {
+            FlowerSegments(
+                options: [(value: FlowbarServerMode.local, label: "This Mac"), (value: .team, label: "Team server")],
+                selection: store.mode
+            ) { store.switchMode(to: $0) }
+            FlowerIconButton(symbol: "lock", help: "Lock now (⌃⌥⌘L)") { store.lock() }
+        }
+        .padding(.horizontal, FlowerStyle.pad)
+    }
+
+    private var teamAccess: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                switch store.membership {
+                case "pending":
+                    Text("Waiting for the developer")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("You will see the channels once the developer approves you.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Button("Check again") { store.refreshTeam() }
+                    Button("Cancel request") { store.leaveServer() }
+                case "revoked":
+                    Text("Access removed")
+                        .font(.system(size: 13, weight: .semibold))
+                    Button("Forget this server") { store.leaveServer() }
+                default:
+                    Text("Join a team server")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("Ask the developer for the address and a one-time invite code.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    TextField("https://server address", text: $address).flowerField()
+                    SecureField("Invite code", text: $inviteCode).flowerField()
+                    TextField("Your name", text: $memberName).flowerField()
+                    Button("Request access") {
+                        store.join(address: address, code: inviteCode, name: memberName)
+                        inviteCode = ""
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(address.isEmpty || inviteCode.isEmpty || memberName.isEmpty)
+                }
+                notice
+            }
+            .padding(FlowerStyle.pad)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var notice: some View {
+        if let text = store.notice {
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundStyle(.orange)
+                .multilineTextAlignment(.leading)
+        }
+    }
+
+    private var chat: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(store.channels) { channel in
+                            let selected = store.selectedChannel.id == channel.id
+                            Button {
+                                store.selectedChannelId = channel.id
+                                store.refreshTeam()
+                            } label: {
+                                Text("# \(channel.name)")
+                                    .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(selected ? FlowerStyle.accent.opacity(0.22) : FlowerStyle.fill, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .help(channel.topic)
+                        }
+                    }
+                }
+                FlowerIconButton(symbol: "plus", help: "New channel", active: showingNewChannel) {
+                    showingNewChannel.toggle()
+                }
+            }
+            .padding(.horizontal, FlowerStyle.pad)
 
             if showingNewChannel {
                 HStack(spacing: 6) {
-                    TextField("channel-name", text: $newChannelName)
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.small)
-                    TextField("Topic", text: $newChannelTopic)
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.small)
+                    TextField("channel-name", text: $newChannelName).flowerField()
+                    TextField("Topic", text: $newChannelTopic).flowerField()
                     Button("Add") {
                         store.addChannel(name: newChannelName, topic: newChannelTopic)
                         newChannelName = ""
@@ -89,124 +159,97 @@ struct FlowbarDCServerView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
+                .padding(.horizontal, FlowerStyle.pad)
             }
 
-            // Search bar
+            TextField("Search #\(store.selectedChannel.name)", text: $search)
+                .flowerField()
+                .padding(.horizontal, FlowerStyle.pad)
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        let posts = store.messages(in: store.selectedChannel.id, search: search)
+                        if posts.isEmpty {
+                            Text(search.isEmpty ? "No messages yet." : "Nothing matches.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 30)
+                        }
+                        ForEach(posts) { message in
+                            row(message).id(message.id)
+                        }
+                    }
+                    .padding(.horizontal, FlowerStyle.pad)
+                }
+                .onChange(of: store.messages.last?.id) { _, last in
+                    if let last { proxy.scrollTo(last, anchor: .bottom) }
+                }
+            }
+
+            notice.padding(.horizontal, FlowerStyle.pad)
+
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
+                TextField("Message #\(store.selectedChannel.name)", text: $composer)
+                    .flowerField()
+                    .onSubmit { post() }
+                FlowerIconButton(symbol: "paperplane.fill", help: "Send", active: !composer.isEmpty) { post() }
+            }
+            .padding(.horizontal, FlowerStyle.pad)
+            .padding(.bottom, 10)
+        }
+    }
+
+    private func row(_ message: FlowbarDCMessage) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(message.author)
+                    .font(.system(size: 11, weight: .semibold))
+                if message.roleTag != "You" {
+                    Text(message.roleTag)
+                        .font(.system(size: 10))
+                        .foregroundStyle(tagColor(for: message.roleTag))
+                }
+                Text(message.timestamp, style: .time)
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
-                TextField("Search #\(store.selectedChannel.name)...", text: $search)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 11))
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
-
-            Divider().opacity(0.2)
-
-            // Messages
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(visibleMessages) { msg in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                Text(msg.author)
-                                    .font(.system(size: 11, weight: .bold))
-                                Text(msg.roleTag.uppercased())
-                                    .font(.system(size: 7.5, weight: .heavy))
-                                    .padding(.horizontal, 4.5)
-                                    .padding(.vertical, 1.5)
-                                    .background(tagColor(for: msg.roleTag).opacity(0.25), in: Capsule())
-                                    .foregroundStyle(tagColor(for: msg.roleTag))
-                                if msg.isPinned {
-                                    Image(systemName: "pin.fill")
-                                        .font(.system(size: 8.5))
-                                        .foregroundStyle(.yellow)
-                                }
-                                Spacer()
-                                Text(msg.timestamp, style: .time)
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(.secondary)
-                                Button {
-                                    store.togglePin(messageId: msg.id)
-                                } label: {
-                                    Image(systemName: msg.isPinned ? "pin.slash" : "pin")
-                                        .font(.system(size: 9))
-                                        .foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                                Button {
-                                    store.delete(messageId: msg.id)
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(.system(size: 9))
-                                        .foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            if let b64 = msg.attachmentBase64PNG,
-                               let data = Data(base64Encoded: b64),
-                               let img = NSImage(data: data) {
-                                Image(nsImage: img)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(maxHeight: 140)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                            }
-                            Text(LocalizedStringKey(msg.text))
-                                .font(.system(size: 11.2))
-                                .textSelection(.enabled)
-                        }
-                        .padding(9)
-                        .background(Color.white.opacity(msg.isPinned ? 0.08 : 0.045), in: RoundedRectangle(cornerRadius: 10))
+                Spacer()
+                if store.mode == .local {
+                    FlowerIconButton(symbol: message.isPinned ? "pin.fill" : "pin", help: "Pin",
+                                     active: message.isPinned) {
+                        store.togglePin(messageId: message.id)
+                    }
+                    FlowerIconButton(symbol: "trash", help: "Delete") {
+                        store.delete(messageId: message.id)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
             }
-
-            if let status = store.lastWebhookStatus {
-                Text(status)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
-                    .padding(.bottom, 2)
+            if let encoded = message.attachmentBase64PNG,
+               let data = Data(base64Encoded: encoded),
+               let image = NSImage(data: data) {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 140)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
             }
-
-            // Composer
-            HStack(spacing: 6) {
-                TextField("Message #\(store.selectedChannel.name)...", text: $composer)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                    .onSubmit { post() }
-
-                Button {
-                    post()
-                } label: {
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 13))
-                        .frame(width: 30, height: 30)
-                        .background(Color(red: 0.35, green: 0.40, blue: 0.95), in: RoundedRectangle(cornerRadius: 8))
-                        .foregroundStyle(.white)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            // Other people write these, so links are shown as text, not rendered.
+            Text(verbatim: message.text)
+                .font(.system(size: 12))
+                .textSelection(.enabled)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .flowerCard(selected: message.isPinned, padding: 9)
     }
 
     private func post() {
         let text = composer
         composer = ""
+        if let command = FlowbarCommand.parse(text) {
+            dock.run(command)
+            return
+        }
         store.post(text: text)
     }
 
@@ -215,9 +258,7 @@ struct FlowbarDCServerView: View {
         case "claude": return FlowbarAIProvider.claude.accentColor
         case "gpt": return FlowbarAIProvider.gpt.accentColor
         case "gemini": return FlowbarAIProvider.gemini.accentColor
-        case "r&d", "r&d bot": return FlowbarAIProvider.group.accentColor
-        case "system": return .yellow
-        default: return .cyan
+        default: return .secondary
         }
     }
 }

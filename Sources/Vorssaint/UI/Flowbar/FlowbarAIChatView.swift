@@ -16,37 +16,13 @@ struct FlowbarAIChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Provider Switcher
-            HStack(spacing: 4) {
-                ForEach(FlowbarAIProvider.allCases) { provider in
-                    let active = ai.activeProvider == provider
-                    Button {
-                        ai.activeProvider = provider
-                    } label: {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(settings.hasKey(for: provider) ? Color.green : Color.orange.opacity(0.8))
-                                .frame(width: 5, height: 5)
-                            Text(provider.shortName)
-                                .font(.system(size: 10.5, weight: active ? .bold : .medium))
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(
-                            active ? provider.accentColor.opacity(0.26) : Color.white.opacity(0.05),
-                            in: RoundedRectangle(cornerRadius: 8)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(active ? provider.accentColor.opacity(0.7) : Color.clear, lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
+            FlowerSegments(
+                options: FlowbarAIProvider.allCases.map { (value: $0, label: $0.shortName) },
+                selection: ai.activeProvider,
+                tint: ai.activeProvider.accentColor
+            ) { ai.activeProvider = $0 }
+            .padding(.horizontal, FlowerStyle.pad)
+            .padding(.bottom, 8)
 
             // Active Tutor / Agent Bar + Group Debate toggle
             HStack(spacing: 6) {
@@ -66,12 +42,12 @@ struct FlowbarAIChatView: View {
                         Text(ai.activeTutor.name)
                             .font(.system(size: 10, weight: .semibold))
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 8))
+                            .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color.white.opacity(0.07), in: Capsule())
+                    .background(FlowerStyle.fill, in: Capsule())
                 }
                 .menuStyle(.borderlessButton)
 
@@ -175,7 +151,7 @@ struct FlowbarAIChatView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Color.white.opacity(0.06))
+                .background(FlowerStyle.fill)
             }
 
             // Composer
@@ -186,18 +162,14 @@ struct FlowbarAIChatView: View {
                     Image(systemName: "camera.viewfinder")
                         .font(.system(size: 13))
                         .frame(width: 30, height: 30)
-                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                        .background(FlowerStyle.fill, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
                 .help("Annotate screen & attach")
 
-                TextField("Ask \(ai.activeProvider.displayName)...", text: $draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                TextField("Ask \(ai.activeProvider.displayName), or type /help", text: $draft, axis: .vertical)
                     .lineLimit(1...5)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    .flowerField()
                     .onSubmit { submit() }
 
                 Button {
@@ -229,7 +201,7 @@ struct FlowbarAIChatView: View {
                     .foregroundStyle(isUser ? .secondary : msg.provider.accentColor)
                 if let agent = msg.agentName {
                     Text("· \(agent)")
-                        .font(.system(size: 9))
+                        .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -252,7 +224,7 @@ struct FlowbarAIChatView: View {
                 .background(
                     isUser
                         ? Color.accentColor.opacity(0.24)
-                        : Color.white.opacity(0.07),
+                        : FlowerStyle.fill,
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                 )
                 .overlay(
@@ -268,7 +240,7 @@ struct FlowbarAIChatView: View {
                         copiedID = msg.id
                     } label: {
                         Label(copiedID == msg.id ? "Copied" : "Copy", systemImage: copiedID == msg.id ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -288,7 +260,7 @@ struct FlowbarAIChatView: View {
                         dock.selectedTab = .server
                     } label: {
                         Label("Send to Server", systemImage: "paperplane")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -300,6 +272,11 @@ struct FlowbarAIChatView: View {
 
     private func submit() {
         let prompt = draft
+        if let command = FlowbarCommand.parse(prompt) {
+            draft = ""
+            dock.run(command)
+            return
+        }
         guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !ai.isBusy else { return }
         draft = ""
         let target = ai.activeProvider

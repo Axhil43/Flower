@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Flower private chat server. Standard library only.
+
+Nobody gets in without the developer: an invite code lets someone ask to join,
+and they can read or post nothing until the developer approves them.
+
+  python3 flower_server.py invite                 one-time code, valid 24 hours
+  python3 flower_server.py serve                  listens on 127.0.0.1:8787
+  python3 flower_server.py members                who has asked and who is in
+  python3 flower_server.py approve MEMBER_ID
+  python3 flower_server.py revoke MEMBER_ID
+  python3 flower_server.py delete MESSAGE_ID
+
+To listen on anything but this computer, pass --cert and --key, or keep it on
+127.0.0.1 behind an HTTPS proxy. Messages are stored unencrypted in the data
+directory, which only your user account can read, so turn on disk encryption.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+import ssl
+import sys
+import threading
+import time
+import uuid
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+MAX_BODY = 6 * 1024 * 1024
+MAX_TEXT = 20_000
+ROLES = {"You", "Claude", "GPT", "Gemini", "R&D"}
+CHANNEL = re.compile(r"^[a-z0-9-]{1,40}$")
+DEFAULT_CHANNELS = [
+    ("general", "Main discussion for everyone"),
+    ("research-and-dev", "Multi-model debates, notes and synthesis"),
+    ("claude-lab", "Saved insights from Claude"),
+    ("gpt-lab", "Saved insights from GPT"),
+    ("gemini-lab", "Saved insights from Gemini"),
+    ("study-tutors", "Tutor sessions and exam notes"),
+    ("screenshots", "Annotated screen captures"),
+]
+
+
+def digest(secret):
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+class Store:
+    def __init__(self, directory):
+        os.umask(0o077)
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        self.path = os.path.join(directory, "flower.db")
+        with self.open() as db:
+            db.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS invites(code TEXT PRIMARY KEY, expires REAL);
+                CREATE TABLE IF NOT EXISTS members(
+                    id TEXT PRIMARY KEY, name TEXT, token TEXT UNIQUE,
+                    status TEXT, created REAL);
+                CREATE TABLE IF NOT EXISTS channels(name TEXT PRIMARY KEY, topic TEXT);
+                CREATE TABLE IF NOT EXISTS messages(
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, channel TEXT,
+                    author TEXT, role TEXT, text TEXT, attachment TEXT, ts REAL);
+                """
+            )
+            db.executemany("INSERT OR IGNORE INTO channels VALUES(?, ?)", DEFAULT_CHANNELS)
+
+    def open(self):
+        return _Connection(self.path)
+
+    def invite(self, hours=24):
+        code = secrets.token_urlsafe(16)
+        with self.open() as db:
+            db.execute("INSERT INTO invites VALUES(?, ?)", (digest(code), time.time() + hours * 3600))
+        return code
+
+    def join(self, code, name):
+        with self.open() as db:
+            # Deleting first makes a code usable exactly once, even under a race.
+            used = db.execute(
+                "DELETE FROM invites WHERE code = ? AND expires > ?", (digest(code), time.time())
+            )
+            if used.rowcount != 1:
+                return None
+            member, token = uuid.uuid4().hex[:8], secrets.token_urlsafe(32)
+            db.execute(
+                "INSERT INTO members VALUES(?, ?, ?, 'pending', ?)",
+                (member, name, digest(token), time.time()),
+            )
+        return member, token
+
+    def member(self, token):
+        with self.open() as db:
+            return db.execute(
+                "SELECT id, name, status FROM members WHERE token = ?", (digest(token),)
+            ).fetchone()
+
+    def set_status(self, member, status):
+        with self.open() as db:
+            return db.execute(
+                "UPDATE members SET status = ? WHERE id = ?", (status, member)
+            ).rowcount == 1
+
+
+class _Connection:
+    """A connection that commits and closes when the block ends."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def __enter__(self):
+        self.db = sqlite3.connect(self.path, timeout=10)
+        return self.db
+
+    def __exit__(self, kind, value, traceback):
+        with closing(self.db):
+            if kind is None:
+                self.db.commit()
+        return False
+
+
+class Limiter:
+    """Slows down guessing: ten failures from one address in five minutes."""
+
+    def __init__(self, limit=10, window=300):
+        self.limit, self.window = limit, window
+        self.failures = {}
+        self.lock = threading.Lock()
+
+    def failed(self, address):
+        now = time.time()
+        with self.lock:
+            recent = [t for t in self.failures.get(address, []) if now - t < self.window]
+            recent.append(now)
+            self.failures[address] = recent[-(self.limit + 1):]
+            return len(recent) > self.limit
+
+
+class Refused(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status, self.message = status, message
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Flower"
+    sys_version = ""
+    timeout = 20
+
+    def setup(self):
+        if isinstance(self.request, ssl.SSLSocket):
+            # Handshake on the request's own thread, so a silent client
+            # cannot stall everyone else.
+            self.request.settimeout(self.timeout)
+            self.request.do_handshake()
+        super().setup()
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
+
+    def reply(self, status, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self):
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            raise Refused(411, "Content-Length required")
+        if not 0 <= length <= MAX_BODY:
+            raise Refused(413, "Too large")
+        try:
+            data = json.loads(self.rfile.read(length))
+        except (ValueError, RecursionError):
+            raise Refused(400, "Invalid JSON")
+        if not isinstance(data, dict):
+            raise Refused(400, "Invalid JSON")
+        return data
+
+    def deny(self, status, message):
+        if self.server.limiter.failed(self.client_address[0]):
+            raise Refused(429, "Too many attempts. Try again later.")
+        raise Refused(status, message)
+
+    def authorize(self, approved=True):
+        header = self.headers.get("Authorization", "")
+        token = header[7:] if header.startswith("Bearer ") else ""
+        member = self.server.store.member(token) if token else None
+        if member is None:
+            self.deny(401, "Not signed in")
+        if member[2] == "revoked":
+            raise Refused(403, "Your access was removed")
+        if approved and member[2] != "approved":
+            raise Refused(403, "Waiting for the developer to approve you")
+        return member
+
+    def handle_request(self, method):
+        try:
+            url = urlparse(self.path)
+            route = getattr(self, "%s_%s" % (method, url.path.strip("/").replace("/", "_")), None)
+            if route is None:
+                self.deny(404, "Not found")
+            route(parse_qs(url.query))
+        except Refused as refusal:
+            self.reply(refusal.status, {"error": refusal.message})
+
+    def do_GET(self):
+        self.handle_request("get")
+
+    def do_POST(self):
+        self.handle_request("post")
+
+    def post_v1_join(self, query):
+        data = self.body()
+        code = text_field(data, "code", 100)
+        name = " ".join(text_field(data, "name", 40).split())
+        if not name or not name.isprintable():
+            raise Refused(400, "Enter a name")
+        joined = self.server.store.join(code, name)
+        if joined is None:
+            self.deny(403, "That invite code is not valid")
+        self.reply(201, {"member_id": joined[0], "token": joined[1], "status": "pending"})
+
+    def get_v1_me(self, query):
+        member = self.authorize(approved=False)
+        self.reply(200, {"member_id": member[0], "name": member[1], "status": member[2]})
+
+    def get_v1_channels(self, query):
+        self.authorize()
+        with self.server.store.open() as db:
+            rows = db.execute("SELECT name, topic FROM channels ORDER BY rowid").fetchall()
+        self.reply(200, {"channels": [{"name": n, "topic": t} for n, t in rows]})
+
+    def post_v1_channels(self, query):
+        self.authorize()
+        data = self.body()
+        name = text_field(data, "name", 40)
+        topic = text_field(data, "topic", 200)
+        if not CHANNEL.match(name):
+            raise Refused(400, "Use lowercase letters, numbers and dashes")
+        with self.server.store.open() as db:
+            db.execute("INSERT OR IGNORE INTO channels VALUES(?, ?)", (name, topic))
+        self.reply(201, {"name": name})
+
+    def get_v1_messages(self, query):
+        self.authorize()
+        channel = query.get("channel", [""])[0]
+        with self.server.store.open() as db:
+            rows = db.execute(
+                "SELECT seq, id, channel, author, role, text, attachment, ts FROM messages "
+                "WHERE channel = ? ORDER BY seq DESC LIMIT 100",
+                (channel,),
+            ).fetchall()
+        keys = ("seq", "id", "channel", "author", "role", "text", "attachment", "ts")
+        self.reply(200, {"messages": [dict(zip(keys, row)) for row in reversed(rows)]})
+
+    def post_v1_messages(self, query):
+        member = self.authorize()
+        data = self.body()
+        channel = text_field(data, "channel", 40)
+        text = text_field(data, "text", MAX_TEXT)
+        role = data.get("role", "You")
+        attachment = data.get("attachment")
+        if not isinstance(role, str) or role not in ROLES:
+            raise Refused(400, "Unknown role")
+        if attachment is not None and not isinstance(attachment, str):
+            raise Refused(400, "Invalid attachment")
+        if not text.strip() and not attachment:
+            raise Refused(400, "Empty message")
+        with self.server.store.open() as db:
+            if not db.execute("SELECT 1 FROM channels WHERE name = ?", (channel,)).fetchone():
+                raise Refused(404, "No such channel")
+            # The author is always the signed-in member, never what the client claims.
+            identifier = str(uuid.uuid4())
+            db.execute(
+                "INSERT INTO messages(id, channel, author, role, text, attachment, ts) "
+                "VALUES(?, ?, ?, ?, ?, ?, ?)",
+                (identifier, channel, member[1], role, text, attachment, time.time()),
+            )
+        self.reply(201, {"id": identifier})
+
+
+def text_field(data, key, limit):
+    value = data.get(key, "")
+    if not isinstance(value, str) or len(value) > limit:
+        raise Refused(400, "Invalid " + key)
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        raise Refused(400, "Invalid " + key)
+    return value
+
+
+def make_server(store, host, port, cert=None, key=None):
+    if host not in ("127.0.0.1", "localhost") and not (cert and key):
+        raise SystemExit("Refusing to listen on %s without --cert and --key." % host)
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.daemon_threads = True
+    server.store = store
+    server.limiter = Limiter()
+    if cert and key:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(cert, key)
+        server.socket = context.wrap_socket(
+            server.socket, server_side=True, do_handshake_on_connect=False
+        )
+    return server
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--data", default=os.path.expanduser("~/.flower-server"))
+    commands = parser.add_subparsers(dest="command", required=True)
+    serve = commands.add_parser("serve")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8787)
+    serve.add_argument("--cert")
+    serve.add_argument("--key")
+    commands.add_parser("invite")
+    commands.add_parser("members")
+    for name in ("approve", "revoke", "delete"):
+        commands.add_parser(name).add_argument("id")
+    args = parser.parse_args(argv)
+    store = Store(args.data)
+
+    if args.command == "serve":
+        server = make_server(store, args.host, args.port, args.cert, args.key)
+        print("Flower server on %s:%d" % (args.host, server.server_address[1]))
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    elif args.command == "invite":
+        print(store.invite())
+    elif args.command == "members":
+        with store.open() as db:
+            for row in db.execute("SELECT id, status, name FROM members ORDER BY created"):
+                print("%s  %-8s  %s" % row)
+    elif args.command == "delete":
+        with store.open() as db:
+            done = db.execute("DELETE FROM messages WHERE id = ?", (args.id,)).rowcount == 1
+        print("Deleted" if done else "No such message")
+    else:
+        status = "approved" if args.command == "approve" else "revoked"
+        print(status.title() if store.set_status(args.id, status) else "No such member")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,107 +1,162 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Flowbar 2 / Vorssaint
 
+import ApplicationServices
 import SwiftUI
 
 struct FlowbarSettingsView: View {
     @ObservedObject private var settings = FlowbarSettings.shared
     @ObservedObject private var dock = FlowbarSideDockController.shared
+    @ObservedObject private var ai = FlowbarAIService.shared
+    @State private var canRecordScreen = CGPreflightScreenCaptureAccess()
+    @State private var hasAccessibility = AXIsProcessTrusted()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                sectionCard(title: "AI MODEL API KEYS", icon: "key.fill", color: .orange) {
-                    apiField(label: "Anthropic Claude", placeholder: "sk-ant-...", text: $settings.claudeAPIKey, model: $settings.claudeModel)
-                    apiField(label: "OpenAI GPT", placeholder: "sk-...", text: $settings.openAIAPIKey, model: $settings.openAIModel)
-                    apiField(label: "Google Gemini", placeholder: "AIza...", text: $settings.geminiAPIKey, model: $settings.geminiModel)
-                    Text("Keys are saved locally on your Mac only and sent straight to each provider's API.")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
+                section("AI models") {
+                    apiField("Claude", .claude, key: $settings.claudeAPIKey, model: $settings.claudeModel)
+                    apiField("GPT", .gpt, key: $settings.openAIAPIKey, model: $settings.openAIModel)
+                    apiField("Gemini", .gemini, key: $settings.geminiAPIKey, model: $settings.geminiModel)
+                    if let error = ai.modelListError {
+                        caption(error)
+                    }
+                    caption("Keys are kept in your keychain and sent only to their own provider.")
                 }
 
-                sectionCard(title: "SIDE DOCK & TRIGGERS", icon: "sidebar.right", color: .blue) {
+                section("Side panel") {
                     HStack {
-                        Text("Screen Edge")
-                            .font(.system(size: 11, weight: .semibold))
+                        label("Screen edge")
                         Spacer()
-                        Picker("", selection: $settings.dockEdge) {
+                        Picker("Screen edge", selection: $settings.dockEdge) {
                             ForEach(FlowbarDockEdge.allCases) { edge in
                                 Text(edge.label).tag(edge)
                             }
                         }
+                        .labelsHidden()
                         .pickerStyle(.segmented)
-                        .frame(width: 170)
-                        .controlSize(.small)
+                        .frame(width: 180)
                     }
-
-                    Toggle("Stage Manager-style edge hover pop-out", isOn: $settings.edgeHoverEnabled)
-                        .font(.system(size: 11))
-                    Toggle("Keyboard shortcuts (⌥⌘S toggle · ⌥⌘A annotate)", isOn: $settings.hotkeyEnabled)
-                        .font(.system(size: 11))
-                    Toggle("Pin Side Hub open", isOn: $settings.isPinned)
-                        .font(.system(size: 11))
-
+                    Toggle("Open when the pointer touches the edge", isOn: $settings.edgeHoverEnabled)
+                    Toggle("Close when the pointer leaves", isOn: $settings.autoHide)
                     HStack {
-                        Text("Panel Width")
-                            .font(.system(size: 11))
-                        Slider(value: $settings.panelWidth, in: 350...540)
-                            .controlSize(.small)
-                            .onChange(of: settings.panelWidth) { _, _ in
-                                if dock.isVisible { dock.show() }
-                            }
-                        Text("\(Int(settings.panelWidth))pt")
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                        label("Width")
+                        Slider(value: $settings.panelWidth, in: 360...560) { editing in
+                            if !editing && dock.isVisible { dock.show() }
+                        }
+                        .controlSize(.small)
                     }
                 }
 
-                sectionCard(title: "DISCORD SERVER BRIDGE", icon: "number.square.fill", color: Color(red: 0.35, green: 0.40, blue: 0.95)) {
-                    TextField("Optional Discord Webhook URL", text: $settings.discordWebhookURL)
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.small)
-                    Text("When set, messages posted in your Flowbar DC Server mirror directly to your Discord channel.")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
+                section("Shortcuts") {
+                    Toggle("Keyboard shortcuts", isOn: $settings.hotkeyEnabled)
+                    ForEach(FlowbarShortcut.allCases, id: \.rawValue) { shortcut in
+                        HStack {
+                            label(shortcut.title)
+                            Spacer()
+                            if dock.failedShortcuts.contains(shortcut) {
+                                caption("in use elsewhere")
+                            }
+                            Text(shortcut.keys)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    caption("Or type a command in a message field: \(FlowbarCommand.helpText)")
+                }
+
+                section("Permissions") {
+                    permission("Screen Recording", "Screenshots and annotation", granted: canRecordScreen) {
+                        _ = CGRequestScreenCaptureAccess()
+                        openPrivacy("Privacy_ScreenCapture")
+                    }
+                    permission("Accessibility", "Window and mouse tools", granted: hasAccessibility) {
+                        openPrivacy("Privacy_Accessibility")
+                    }
+                    caption("macOS requires you to switch these on yourself. Reopen the app after changing Screen Recording.")
+                }
+
+                section("Discord mirror") {
+                    SecureField("Webhook URL (optional)", text: $settings.discordWebhookURL).flowerField()
+                    caption("If set, posts from This Mac are also copied to Discord, outside the lock. Leave empty to keep them private.")
                 }
             }
-            .padding(12)
+            .toggleStyle(.checkbox)
+            .font(.system(size: 11))
+            .padding(FlowerStyle.pad)
+        }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
+            guard dock.isVisible else { return }
+            canRecordScreen = CGPreflightScreenCaptureAccess()
+            hasAccessibility = AXIsProcessTrusted()
         }
     }
 
-    private func sectionCard<Content: View>(title: String, icon: String, color: Color, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 10.5, weight: .bold))
-                    .foregroundStyle(color)
-                Text(title)
-                    .font(.system(size: 9.5, weight: .heavy))
-                    .foregroundStyle(.secondary)
-            }
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
             content()
         }
-        .padding(11)
-        .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .flowerCard()
     }
 
-    private func apiField(label: String, placeholder: String, text: Binding<String>, model: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(label)
-                    .font(.system(size: 10.5, weight: .semibold))
-                Spacer()
-                Circle()
-                    .fill(text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.orange.opacity(0.75) : Color.green)
-                    .frame(width: 6, height: 6)
+    private func label(_ text: String) -> some View {
+        Text(text).font(.system(size: 11))
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func permission(_ name: String, _ use: String, granted: Bool, allow: @escaping () -> Void) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                label(name)
+                caption(use)
             }
-            SecureField(placeholder, text: text)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
-            TextField("Model ID", text: model)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.mini)
-                .font(.system(size: 10, design: .monospaced))
+            Spacer()
+            if granted {
+                Label("Allowed", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.green)
+            } else {
+                Button("Allow…", action: allow).controlSize(.small)
+            }
+        }
+    }
+
+    private func openPrivacy(_ pane: String) {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func apiField(_ name: String, _ provider: FlowbarAIProvider,
+                          key: Binding<String>, model: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            label(name)
+            SecureField("API key", text: key).flowerField()
+            HStack(spacing: 6) {
+                TextField("Model ID", text: model).flowerField()
+                if let models = ai.availableModels[provider], !models.isEmpty {
+                    Menu("Models") {
+                        ForEach(models, id: \.self) { id in
+                            Button(id) { model.wrappedValue = id }
+                        }
+                    }
+                    .fixedSize()
+                } else {
+                    Button("Load models") {
+                        Task { await ai.loadModels(for: provider) }
+                    }
+                    .controlSize(.small)
+                    .disabled(key.wrappedValue.isEmpty)
+                }
+            }
         }
     }
 }

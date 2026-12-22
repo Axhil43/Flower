@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Flowbar 2 / Vorssaint
+
+import Foundation
+
+/// Talks to the private Flower server in `Server/flower_server.py`.
+struct FlowbarServerClient {
+    struct Failure: LocalizedError {
+        let status: Int
+        let errorDescription: String?
+    }
+
+    struct Member: Decodable {
+        let name: String
+        let status: String
+    }
+
+    struct Joined: Decodable {
+        let token: String
+        let status: String
+    }
+
+    struct Channel: Decodable {
+        let name: String
+        let topic: String
+    }
+
+    struct Message: Decodable {
+        let id: UUID
+        let channel: String
+        let author: String
+        let role: String
+        let text: String
+        let attachment: String?
+        let ts: Double
+    }
+
+    private struct Channels: Decodable { let channels: [Channel] }
+    private struct Messages: Decodable { let messages: [Message] }
+    private struct Created: Decodable {}
+
+    let base: URL
+    var token = ""
+
+    /// Plain HTTP is only allowed to this computer; anything else needs HTTPS.
+    static func url(from text: String) -> URL? {
+        var cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        while cleaned.hasSuffix("/") { cleaned.removeLast() }
+        guard let url = URL(string: cleaned),
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        if scheme == "https" { return url }
+        return scheme == "http" && ["localhost", "127.0.0.1"].contains(host) ? url : nil
+    }
+
+    func join(code: String, name: String) async throws -> Joined {
+        try await send("v1/join", body: ["code": code, "name": name])
+    }
+
+    func me() async throws -> Member {
+        try await send("v1/me")
+    }
+
+    func channels() async throws -> [Channel] {
+        let reply: Channels = try await send("v1/channels")
+        return reply.channels
+    }
+
+    func addChannel(name: String, topic: String) async throws {
+        let _: Created = try await send("v1/channels", body: ["name": name, "topic": topic])
+    }
+
+    func messages(in channel: String) async throws -> [Message] {
+        let reply: Messages = try await send("v1/messages", query: [URLQueryItem(name: "channel", value: channel)])
+        return reply.messages
+    }
+
+    func post(channel: String, text: String, role: String, attachment: String?) async throws {
+        var body = ["channel": channel, "text": text, "role": role]
+        if let attachment { body["attachment"] = attachment }
+        let _: Created = try await send("v1/messages", body: body)
+    }
+
+    private func send<Reply: Decodable>(
+        _ path: String,
+        query: [URLQueryItem] = [],
+        body: [String: String]? = nil
+    ) async throws -> Reply {
+        var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
+        if !query.isEmpty { components?.queryItems = query }
+        guard let url = components?.url else { throw Failure(status: 0, errorDescription: "Invalid server address.") }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        if !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let body {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, response) = try await Self.session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else {
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let reason = object?["error"] as? String ?? "The server answered \(status)."
+            throw Failure(status: status, errorDescription: reason)
+        }
+        return try JSONDecoder().decode(Reply.self, from: data)
+    }
+
+    private static let session = URLSession(
+        configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil
+    )
+
+    /// A redirect could carry the token somewhere else, so none are followed.
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+    }
+}
