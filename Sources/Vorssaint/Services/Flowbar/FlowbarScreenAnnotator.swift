@@ -31,6 +31,9 @@ struct FlowbarStroke: Identifiable {
 /// Borderless windows refuse keyboard focus by default, which would break Esc.
 private final class FlowbarAnnotationWindow: NSWindow {
     override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) {
+        FlowbarScreenAnnotator.shared.close()
+    }
 }
 
 /// Captures the current screen and opens a full-screen interactive annotation

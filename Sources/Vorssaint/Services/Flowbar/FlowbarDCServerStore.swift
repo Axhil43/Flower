@@ -113,8 +113,10 @@ final class FlowbarDCServerStore: ObservableObject {
         }
         authenticating = true
         context.evaluatePolicy(.deviceOwnerAuthentication,
-                               localizedReason: "open the Flower chat server") { [weak self] success, _ in
+                               localizedReason: "open the Flower chat server") { [weak self, context] success, _ in
             DispatchQueue.main.async {
+                // Held until the answer arrives; releasing it cancels the prompt.
+                context.invalidate()
                 guard let self else { return }
                 self.authenticating = false
                 let waiting = self.afterUnlock
