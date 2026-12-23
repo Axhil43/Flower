@@ -134,6 +134,11 @@ class Limiter:
         self.failures = {}
         self.lock = threading.Lock()
 
+    def blocked(self, address):
+        now = time.time()
+        with self.lock:
+            return sum(now - t < self.window for t in self.failures.get(address, [])) > self.limit
+
     def failed(self, address):
         now = time.time()
         with self.lock:
@@ -223,6 +228,9 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_request("post")
 
     def post_v1_join(self, query):
+        # Checked before the code, so a blocked address learns nothing.
+        if self.server.limiter.blocked(self.client_address[0]):
+            raise Refused(429, "Too many attempts. Try again later.")
         data = self.body()
         code = text_field(data, "code", 100)
         name = " ".join(text_field(data, "name", 40).split())
@@ -259,12 +267,25 @@ class Handler(BaseHTTPRequestHandler):
         channel = query.get("channel", [""])[0]
         with self.server.store.open() as db:
             rows = db.execute(
-                "SELECT seq, id, channel, author, role, text, attachment, ts FROM messages "
+                "SELECT seq, id, channel, author, role, text, attachment IS NOT NULL, ts FROM messages "
                 "WHERE channel = ? ORDER BY seq DESC LIMIT 100",
                 (channel,),
             ).fetchall()
-        keys = ("seq", "id", "channel", "author", "role", "text", "attachment", "ts")
-        self.reply(200, {"messages": [dict(zip(keys, row)) for row in reversed(rows)]})
+        keys = ("seq", "id", "channel", "author", "role", "text", "has_attachment", "ts")
+        messages = [dict(zip(keys, row)) for row in reversed(rows)]
+        for message in messages:
+            message["has_attachment"] = bool(message["has_attachment"])
+        self.reply(200, {"messages": messages})
+
+    def get_v1_attachment(self, query):
+        self.authorize()
+        with self.server.store.open() as db:
+            row = db.execute(
+                "SELECT attachment FROM messages WHERE id = ?", (query.get("id", [""])[0],)
+            ).fetchone()
+        if not row or row[0] is None:
+            raise Refused(404, "No attachment")
+        self.reply(200, {"attachment": row[0]})
 
     def post_v1_messages(self, query):
         member = self.authorize()
@@ -287,7 +308,7 @@ class Handler(BaseHTTPRequestHandler):
             db.execute(
                 "INSERT INTO messages(id, channel, author, role, text, attachment, ts) "
                 "VALUES(?, ?, ?, ?, ?, ?, ?)",
-                (identifier, channel, member[1], role, text, attachment, time.time()),
+                (identifier, channel, member[1], role, text, attachment or None, time.time()),
             )
         self.reply(201, {"id": identifier})
 

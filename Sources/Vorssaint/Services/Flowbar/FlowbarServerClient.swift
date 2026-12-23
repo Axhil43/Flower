@@ -31,13 +31,14 @@ struct FlowbarServerClient {
         let author: String
         let role: String
         let text: String
-        let attachment: String?
+        let has_attachment: Bool
         let ts: Double
     }
 
     private struct Channels: Decodable { let channels: [Channel] }
     private struct Messages: Decodable { let messages: [Message] }
     private struct Created: Decodable {}
+    private struct Attachment: Decodable { let attachment: String }
 
     let base: URL
     var token = ""
@@ -73,6 +74,13 @@ struct FlowbarServerClient {
     func messages(in channel: String) async throws -> [Message] {
         let reply: Messages = try await send("v1/messages", query: [URLQueryItem(name: "channel", value: channel)])
         return reply.messages
+    }
+
+    func attachment(of id: UUID) async throws -> String {
+        let reply: Attachment = try await send(
+            "v1/attachment", query: [URLQueryItem(name: "id", value: id.uuidString.lowercased())]
+        )
+        return reply.attachment
     }
 
     func post(channel: String, text: String, role: String, attachment: String?) async throws {

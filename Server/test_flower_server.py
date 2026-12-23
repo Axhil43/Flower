@@ -99,6 +99,21 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(codes[-1], 429)
         self.assertEqual(self.call("channels", token=token)[0], 200)
 
+    def test_a_blocked_address_cannot_use_even_a_good_code(self):
+        for _ in range(12):
+            self.call("join", {"code": "x", "name": "Eve"})
+        self.assertEqual(self.call("join", {"code": self.store.invite(), "name": "Eve"})[0], 429)
+
+    def test_attachments_are_fetched_separately_by_members_only(self):
+        token = self.member()["token"]
+        self.call("messages", {"channel": "general", "text": "shot", "attachment": "aGk="}, token)
+        message = self.call("messages?channel=general", token=token)[1]["messages"][0]
+        self.assertIs(message["has_attachment"], True)
+        self.assertNotIn("attachment", message)
+        path = "attachment?id=" + message["id"]
+        self.assertEqual(self.call(path)[0], 401)
+        self.assertEqual(self.call(path, token=token)[1]["attachment"], "aGk=")
+
     def test_secrets_are_hashed_and_private(self):
         token = self.member()["token"]
         with open(self.store.path, "rb") as handle:

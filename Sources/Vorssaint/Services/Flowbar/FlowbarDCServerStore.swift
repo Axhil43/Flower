@@ -30,15 +30,20 @@ final class FlowbarDCServerStore: ObservableObject {
     @Published private(set) var messages: [FlowbarDCMessage] = []
     @Published var selectedChannelId = "research-and-dev"
     @Published private(set) var notice: String?
+    /// Kept apart from `notice`, so the background refresh cannot clear it.
+    @Published private(set) var sendError: String?
+    /// Text of a message that did not reach the server.
+    @Published var unsentText: String?
     @Published private(set) var mode: FlowbarServerMode
     /// Team mode only: "none", "pending", "approved" or "revoked".
     @Published private(set) var membership = "none"
     @Published private(set) var serverAddress: String
 
     private var key: SymmetricKey?
+    private var attachmentCache: [UUID: String] = [:]
     private var token = ""
     private var idleTimer: Timer?
-    private var authenticating = false
+    private var authContext: LAContext?
     private var afterUnlock: [() -> Void] = []
     /// Bumped on every lock or mode change, so late network replies are dropped.
     private var session = 0
@@ -102,7 +107,7 @@ final class FlowbarDCServerStore: ObservableObject {
             return
         }
         if let action { afterUnlock.append(action) }
-        guard !authenticating else { return }
+        guard authContext == nil else { return }
 
         let context = LAContext()
         var error: NSError?
@@ -111,14 +116,14 @@ final class FlowbarDCServerStore: ObservableObject {
             notice = "Set a password on this Mac to use the chat server."
             return
         }
-        authenticating = true
+        authContext = context
+        let requested = session
         context.evaluatePolicy(.deviceOwnerAuthentication,
-                               localizedReason: "open the Flower chat server") { [weak self, context] success, _ in
+                               localizedReason: "open the Flower chat server") { [weak self] success, _ in
             DispatchQueue.main.async {
-                // Held until the answer arrives; releasing it cancels the prompt.
-                context.invalidate()
-                guard let self else { return }
-                self.authenticating = false
+                // A lock while the prompt was up has already cancelled this request.
+                guard let self, self.authContext === context, requested == self.session else { return }
+                self.authContext = nil
                 let waiting = self.afterUnlock
                 self.afterUnlock = []
                 guard success, self.open() else { return }
@@ -132,9 +137,14 @@ final class FlowbarDCServerStore: ObservableObject {
         idleTimer?.invalidate()
         idleTimer = nil
         afterUnlock.removeAll()
+        authContext?.invalidate()
+        authContext = nil
         isUnlocked = false
         channels = []
         messages = []
+        sendError = nil
+        unsentText = nil
+        attachmentCache = [:]
         key = nil
         token = ""
         notice = nil
@@ -155,6 +165,7 @@ final class FlowbarDCServerStore: ObservableObject {
     private func open() -> Bool {
         notice = nil
         session += 1
+        if mode == .team { sealOldPlainFile() }
         switch mode {
         case .local:
             guard openLocal() else { return false }
@@ -181,6 +192,21 @@ final class FlowbarDCServerStore: ObservableObject {
     }
 
     // MARK: - Encrypted notes on this Mac
+
+    private func sealOldPlainFile() {
+        guard FileManager.default.fileExists(atPath: plainURL.path),
+              !FileManager.default.fileExists(atPath: sealedURL.path),
+              let data = try? Data(contentsOf: plainURL),
+              let old = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
+        let stored = FlowbarKeychain.data(Self.cipherKey)
+        let fresh = stored.map { SymmetricKey(data: $0) } ?? SymmetricKey(size: .bits256)
+        if stored == nil,
+           !FlowbarKeychain.set(fresh.withUnsafeBytes { Data($0) }, for: Self.cipherKey) { return }
+        guard let plain = try? JSONEncoder().encode(old),
+              let sealed = try? AES.GCM.seal(plain, using: fresh).combined,
+              (try? sealed.write(to: sealedURL, options: .atomic)) != nil else { return }
+        try? FileManager.default.removeItem(at: plainURL)
+    }
 
     private func openLocal() -> Bool {
         let manager = FileManager.default
@@ -272,12 +298,60 @@ final class FlowbarDCServerStore: ObservableObject {
                 self.pushToWebhookIfConfigured(channel: target, author: author, text: body)
             case .team:
                 let role = ["Claude", "GPT", "Gemini", "R&D"].contains(roleTag) ? roleTag : "You"
-                self.withTeam { client in
-                    try await client.post(channel: target, text: body, role: role, attachment: attachmentBase64PNG)
-                    return { $0.refreshTeam() }
-                }
+                self.sendTeam(channel: target, text: body, role: role, attachment: attachmentBase64PNG)
             }
         }
+    }
+
+    private func sendTeam(channel: String, text: String, role: String, attachment: String?) {
+        guard let url = FlowbarServerClient.url(from: serverAddress), !token.isEmpty else {
+            sendError = "Not sent. Join a server first."
+            unsentText = text
+            return
+        }
+        let client = FlowbarServerClient(base: url, token: token)
+        let started = session
+        sendError = nil
+        Task { @MainActor in
+            do {
+                try await client.post(channel: channel, text: text, role: role,
+                                      attachment: attachment.map(Self.fitForUpload))
+                guard started == session else { return }
+                refreshTeam()
+            } catch {
+                guard started == session else { return }
+                sendError = "Not sent: \(error.localizedDescription)"
+                unsentText = text
+            }
+        }
+    }
+
+    /// Shrinks a large screenshot until the server will take it.
+    private static func fitForUpload(_ encoded: String) -> String {
+        let limit = 4_000_000
+        var result = encoded
+        var scale: CGFloat = 0.75
+        while result.utf8.count > limit, scale > 0.2 {
+            guard let data = Data(base64Encoded: encoded),
+                  let source = NSBitmapImageRep(data: data),
+                  let image = source.cgImage,
+                  let context = CGContext(
+                    data: nil,
+                    width: Int(CGFloat(image.width) * scale),
+                    height: Int(CGFloat(image.height) * scale),
+                    bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  ) else { break }
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: context.width, height: context.height))
+            guard let smaller = context.makeImage(),
+                  let png = NSBitmapImageRep(cgImage: smaller).representation(using: .png, properties: [:])
+            else { break }
+            result = png.base64EncodedString()
+            scale -= 0.15
+        }
+        return result
     }
 
     func addChannel(name: String, topic: String) {
@@ -354,6 +428,7 @@ final class FlowbarDCServerStore: ObservableObject {
     func refreshTeam() {
         guard isUnlocked, mode == .team, !token.isEmpty else { return }
         let channel = selectedChannelId
+        let cached = attachmentCache
         withTeam { client in
             let me = try await client.me()
             guard me.status == "approved" else {
@@ -361,7 +436,13 @@ final class FlowbarDCServerStore: ObservableObject {
             }
             let rooms = try await client.channels()
             let posts = try await client.messages(in: channel)
+            var images = cached
+            for post in posts where post.has_attachment && images[post.id] == nil {
+                images[post.id] = try await client.attachment(of: post.id)
+            }
+            let fetched = images
             return { store in
+                store.attachmentCache = fetched
                 store.membership = me.status
                 store.channels = rooms.map {
                     FlowbarDCChannel(id: $0.name, name: $0.name, topic: $0.topic, symbol: "number")
@@ -370,7 +451,7 @@ final class FlowbarDCServerStore: ObservableObject {
                     FlowbarDCMessage(
                         id: $0.id, channelId: $0.channel, author: $0.author, roleTag: $0.role,
                         text: $0.text, timestamp: Date(timeIntervalSince1970: $0.ts),
-                        attachmentBase64PNG: $0.attachment
+                        attachmentBase64PNG: fetched[$0.id]
                     )
                 }
             }

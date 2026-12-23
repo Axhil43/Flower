@@ -189,6 +189,12 @@ struct FlowbarDCServerView: View {
             }
 
             notice.padding(.horizontal, FlowerStyle.pad)
+            if let error = store.sendError {
+                Text(error)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, FlowerStyle.pad)
+            }
 
             HStack(spacing: 6) {
                 TextField("Message #\(store.selectedChannel.name)", text: $composer)
@@ -198,6 +204,12 @@ struct FlowbarDCServerView: View {
             }
             .padding(.horizontal, FlowerStyle.pad)
             .padding(.bottom, 10)
+        }
+        .onChange(of: store.unsentText) { _, text in
+            // Give the draft back, unless something new is already being typed.
+            guard let text else { return }
+            if composer.isEmpty { composer = text }
+            store.unsentText = nil
         }
     }
 
