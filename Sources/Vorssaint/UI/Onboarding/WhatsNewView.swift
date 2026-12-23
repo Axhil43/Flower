@@ -223,12 +223,12 @@ private struct UpdateSupportContent: View {
                 }
                 .accessibilityHidden(true)
 
-                Text(l10n.s.supportIntroTitle)
+                Text("Built on Vorssaint")
                     .font(.system(size: 20, weight: .bold))
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text(l10n.s.supportIntroMessage)
+            Text("Flower is an independent app made from the open source Vorssaint project. This supports its original author.")
                 .font(.system(size: 13.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -244,7 +244,7 @@ private struct UpdateSupportContent: View {
                 .controlSize(.large)
 
                 Button {
-                    openURL(AppInfo.repositoryURL)
+                    openURL(AppInfo.originalURL)
                 } label: {
                     Label(l10n.s.supportIntroStarHint, systemImage: "star")
                         .font(.caption)

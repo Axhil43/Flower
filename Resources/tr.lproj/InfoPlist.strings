@@ -1,27 +1,27 @@
 /* macOS Automation permission prompt. */
-"NSAppleEventsUsageDescription" = "Vorssaint; dosyaları taşımak, öğeleri Çöp Sepeti’ne göndermek, istenen komutları açmak ve medya uygulamalarınızda oynatmayı denetlemek için Otomasyon kullanır.";
+"NSAppleEventsUsageDescription" = "Flower; dosyaları taşımak, öğeleri Çöp Sepeti’ne göndermek, istenen komutları açmak ve medya uygulamalarınızda oynatmayı denetlemek için Otomasyon kullanır.";
 
 /* macOS Screen & System Audio Recording permission prompt. */
-"NSAudioCaptureUsageDescription" = "Vorssaint, ses mikseri ve Dynamic Island’daki müzik çubukları için uygulamaların sesini kullanır. Mac’in sesini ses kaydına veya ekran kaydına ekleyebilirsiniz. Sesi AirPlay ile aktarıp aktarmayacağınıza ve kayıtları paylaşıp paylaşmayacağınıza siz karar verirsiniz.";
+"NSAudioCaptureUsageDescription" = "Flower, ses mikseri ve Dynamic Island’daki müzik çubukları için uygulamaların sesini kullanır. Mac’in sesini ses kaydına veya ekran kaydına ekleyebilirsiniz. Sesi AirPlay ile aktarıp aktarmayacağınıza ve kayıtları paylaşıp paylaşmayacağınıza siz karar verirsiniz.";
 
 /* macOS Bluetooth permission prompt. */
-"NSBluetoothAlwaysUsageDescription" = "Vorssaint, Bluetooth'u yalnızca bağlı çevre birimlerinin pil düzeyini okumak için kullanır. Hiçbir veri Mac'inden çıkmaz.";
+"NSBluetoothAlwaysUsageDescription" = "Flower, Bluetooth'u yalnızca bağlı çevre birimlerinin pil düzeyini okumak için kullanır. Hiçbir veri Mac'inden çıkmaz.";
 
 /* macOS Microphone permission prompt. */
-"NSMicrophoneUsageDescription" = "Vorssaint, mikrofonu yalnızca ses kaydı veya ekran kaydı için açtığınızda kullanır. Kaydı paylaşıp paylaşmayacağınıza siz karar verirsiniz. Geçici bir bağlantı oluşturduğunuzda video, içinde bıraktığınız sesle birlikte yüklenir.";
+"NSMicrophoneUsageDescription" = "Flower, mikrofonu yalnızca ses kaydı veya ekran kaydı için açtığınızda kullanır. Kaydı paylaşıp paylaşmayacağınıza siz karar verirsiniz. Geçici bir bağlantı oluşturduğunuzda video, içinde bıraktığınız sesle birlikte yüklenir.";
 
 /* macOS Camera permission prompt. */
-"NSCameraUsageDescription" = "Vorssaint, kameranızı yalnızca açtığınız önizleme penceresinde gösterir; böylece aramadan önce nasıl göründüğünüzü kontrol edebilirsiniz. Hiçbir şey kaydedilmez veya Mac'inizden çıkmaz.";
+"NSCameraUsageDescription" = "Flower, kameranızı yalnızca açtığınız önizleme penceresinde gösterir; böylece aramadan önce nasıl göründüğünüzü kontrol edebilirsiniz. Hiçbir şey kaydedilmez veya Mac'inizden çıkmaz.";
 
 /* macOS Downloads folder permission prompt. */
-"NSDownloadsFolderUsageDescription" = "Vorssaint, yalnızca seçtiğiniz doğrulanmış WhatsApp dosyalarını incelemek, düzenlemek veya Çöp Sepeti'ne taşımak için İndirilenler'deki yerel meta verileri denetler. Ekran görüntülerinizi buraya kaydediyorsanız Temizlik unutulan ekran görüntülerini de arar.";
+"NSDownloadsFolderUsageDescription" = "Flower, yalnızca seçtiğiniz doğrulanmış WhatsApp dosyalarını incelemek, düzenlemek veya Çöp Sepeti'ne taşımak için İndirilenler'deki yerel meta verileri denetler. Ekran görüntülerinizi buraya kaydediyorsanız Temizlik unutulan ekran görüntülerini de arar.";
 
 /* macOS user-selected organizer destination prompts. */
-"NSDesktopFolderUsageDescription" = "Vorssaint, doğrulanmış WhatsApp indirmelerini açıkça seçtiğiniz bir hedef klasörde düzenler. Ekran görüntülerinizi buraya kaydediyorsanız Temizlik unutulan ekran görüntülerini de arar.";
-"NSDocumentsFolderUsageDescription" = "Vorssaint, doğrulanmış WhatsApp indirmelerini açıkça seçtiğiniz bir hedef klasörde düzenler. Ekran görüntülerinizi buraya kaydediyorsanız Temizlik unutulan ekran görüntülerini de arar.";
-"NSNetworkVolumesUsageDescription" = "Vorssaint, doğrulanmış WhatsApp indirmelerini açıkça seçtiğiniz bir hedef klasörde düzenler. Ekran görüntülerinizi buraya kaydediyorsanız Temizlik unutulan ekran görüntülerini de arar.";
-"NSRemovableVolumesUsageDescription" = "Vorssaint, doğrulanmış WhatsApp indirmelerini açıkça seçtiğiniz bir hedef klasörde düzenler. Ekran görüntülerinizi buraya kaydediyorsanız Temizlik unutulan ekran görüntülerini de arar.";
+"NSDesktopFolderUsageDescription" = "Flower, doğrulanmış WhatsApp indirmelerini açıkça seçtiğiniz bir hedef klasörde düzenler. Ekran görüntülerinizi buraya kaydediyorsanız Temizlik unutulan ekran görüntülerini de arar.";
+"NSDocumentsFolderUsageDescription" = "Flower, doğrulanmış WhatsApp indirmelerini açıkça seçtiğiniz bir hedef klasörde düzenler. Ekran görüntülerinizi buraya kaydediyorsanız Temizlik unutulan ekran görüntülerini de arar.";
+"NSNetworkVolumesUsageDescription" = "Flower, doğrulanmış WhatsApp indirmelerini açıkça seçtiğiniz bir hedef klasörde düzenler. Ekran görüntülerinizi buraya kaydediyorsanız Temizlik unutulan ekran görüntülerini de arar.";
+"NSRemovableVolumesUsageDescription" = "Flower, doğrulanmış WhatsApp indirmelerini açıkça seçtiğiniz bir hedef klasörde düzenler. Ekran görüntülerinizi buraya kaydediyorsanız Temizlik unutulan ekran görüntülerini de arar.";
 "NSCalendarsFullAccessUsageDescription" = "Yaklaşan randevularınızı ekranın üst kısmında gösterir. Takvim etkinlikleri bu Mac’te kalır.";
 
 /* macOS Speech Recognition permission prompt. */
-"NSSpeechRecognitionUsageDescription" = "Vorssaint, Flower’da mikrofon düğmesine bastığınızda söylediklerinizi metne dönüştürür. Diliniz bu Mac’te tanınamıyorsa sesi Apple alır.";
+"NSSpeechRecognitionUsageDescription" = "Flower, Flower’da mikrofon düğmesine bastığınızda söylediklerinizi metne dönüştürür. Diliniz bu Mac’te tanınamıyorsa sesi Apple alır.";

@@ -116,7 +116,7 @@ struct FlowbarQuickAppsView: View {
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
-                                Button("Open inside Side Hub") {
+                                Button("Open inside Flower") {
                                     if let url = URL(string: app.url) {
                                         mirroredTitle = app.name
                                         mirroredURL = url

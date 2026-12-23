@@ -1454,7 +1454,7 @@ enum ScreenshotSupport {
         }
     }
 
-    private static let copyIndexAttribute = "com.vorssaint.utils.copiedScreenshots"
+    private static let copyIndexAttribute = "com.axhil43.flower.copiedScreenshots"
     private static let copyIndexLimit = 64 * 1024
     // Accessed only under copiedFileLock. A volume without extended attributes
     // can still retain this session's copies in the same opened directory.

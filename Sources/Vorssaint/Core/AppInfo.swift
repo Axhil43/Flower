@@ -5,10 +5,12 @@ import Foundation
 
 /// Static identity of the app, shared by UI, notifications and tooling.
 enum AppInfo {
-    static let name = "Vorssaint"
-    static let copyright = "© 2026 Vorssaint"
-    static let websiteURL = URL(string: "https://vorssaint.com")!
-    static let repositoryURL = URL(string: "https://github.com/vorssaint/vorssaint-utils")!
+    static let name = "Flower"
+    /// The project Flower is built on. The GPL asks for its notices to stay.
+    static let copyright = "Based on Vorssaint, © 2026 Vorssaint. Changes © 2026 the Flower project. GPL-3.0-or-later."
+    static let originalURL = URL(string: "https://github.com/vorssaint/vorssaint-utils")!
+    static let websiteURL = URL(string: "https://github.com/Axhil43/Flower")!
+    static let repositoryURL = URL(string: "https://github.com/Axhil43/Flower")!
     static let coffeeURL = URL(string: "https://buymeacoffee.com/vorssaint")!
     static let discordURL = URL(string: "https://discord.gg/M6BwWH4BJp")!
     static let socialURL = URL(string: "https://x.com/vorssaint")!

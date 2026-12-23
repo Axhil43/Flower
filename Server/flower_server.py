@@ -8,8 +8,8 @@ and they can read or post nothing until the developer approves them.
   python3 flower_server.py invite                 one-time code, valid 24 hours
   python3 flower_server.py serve                  listens on 127.0.0.1:8787
   python3 flower_server.py members                who has asked and who is in
-  python3 flower_server.py approve MEMBER_ID
-  python3 flower_server.py revoke MEMBER_ID
+  python3 flower_server.py approve USERNAME
+  python3 flower_server.py revoke USERNAME
   python3 flower_server.py delete MESSAGE_ID
 
 To listen on anything but this computer, pass --cert and --key, or keep it on
@@ -129,7 +129,8 @@ class Store:
     def set_status(self, member, status):
         with self.open() as db:
             return db.execute(
-                "UPDATE members SET status = ? WHERE id = ?", (status, member)
+                "UPDATE members SET status = ? WHERE id = ? OR lower(name) = ?",
+                (status, member, member.lstrip("@").lower()),
             ).rowcount == 1
 
 

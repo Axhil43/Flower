@@ -2,8 +2,8 @@
 
 ## Build and open
 
-    ./build.sh --dev
-    open "build/stage.noindex/Vorssaint (Developer).app"
+    ./build.sh --dev --install
+    open -a /Applications/Flower.app
 
 ## Shortcuts
 
@@ -25,16 +25,18 @@ Brightness needs Display brightness switched on in Settings.
 
 On the computer that hosts it (yours, as the developer):
 
-    python3 Server/flower_server.py serve      # leave running
-    python3 Server/flower_server.py invite     # one code per person, 24 hours
-    python3 Server/flower_server.py members    # see who asked
-    python3 Server/flower_server.py approve ID
-    python3 Server/flower_server.py revoke ID
+    ./Server/start-server.sh                               # leave running
+    python3 Server/flower_server.py invite                 # one code per person, 24 hours
+    python3 Server/flower_server.py members                # see who asked
+    python3 Server/flower_server.py approve USERNAME
+    python3 Server/flower_server.py revoke USERNAME
 
 On the same Mac, the address to enter under Messages, People is `http://127.0.0.1:8787`.
-Other people need an `https://` address: put the server behind an HTTPS proxy or
-tunnel, or start it with `--host 0.0.0.0 --cert cert.pem --key key.pem` using a
-certificate their Macs trust.
+Friends need an `https://` address. With [Tailscale](https://tailscale.com) installed,
+`start-server.sh` makes one with Tailscale Funnel, and friends do not need Tailscale.
+The address is reachable from the internet; people still get in only with a
+code and your approval. Messages work only while your Mac is awake and the
+server is running.
 
 ## What the lock covers
 

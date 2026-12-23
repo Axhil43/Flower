@@ -72,7 +72,7 @@ enum FinderNewFileCreator {
         // Stage once on the destination volume, in a newly owned directory.
         // If the write fails, only the staging paths are cleaned up. Never
         // unlink a candidate final name: another process might own it.
-        let staging = directory.appendingPathComponent(".vorssaint-new-file-\(UUID().uuidString)", isDirectory: true)
+        let staging = directory.appendingPathComponent(".flower-new-file-\(UUID().uuidString)", isDirectory: true)
         let staged = staging.appendingPathComponent("content")
         try withPath(staging) { path in
             guard Darwin.mkdir(path, 0o700) == 0 else { throw posixError(errno, at: staging) }

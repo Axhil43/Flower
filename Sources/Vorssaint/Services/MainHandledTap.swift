@@ -292,7 +292,7 @@ enum MainHandledTap {
                 CFRunLoopRunInMode(.defaultMode, .greatestFiniteMagnitude, false)
             }
         }
-        thread.name = "Vorssaint Input Relay"
+        thread.name = "Flower Input Relay"
         thread.qualityOfService = .userInteractive
         thread.start()
         // The wait orders the write above against the read below.

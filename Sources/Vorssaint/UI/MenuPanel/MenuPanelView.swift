@@ -458,7 +458,7 @@ struct MenuPanelView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            footerButton("Side Hub",
+            footerButton("Flower",
                          systemImage: "sidebar.right",
                          horizontalPadding: 7) {
                 FlowbarSideDockController.shared.toggle()

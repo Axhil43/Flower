@@ -41,7 +41,7 @@ extension ScreenshotClipboardTests {
 
         let root: URL?
         let manager = FileManager.default
-        var queue = DispatchQueue(label: "Vorssaint.Tests.RecentCaptureCopy")
+        var queue = DispatchQueue(label: "Flower.Tests.RecentCaptureCopy")
         let generationLock = NSLock()
         let thumbnailCache = NSCache<NSString, NSImage>()
         var clearGeneration = 0
@@ -223,7 +223,7 @@ extension ScreenshotClipboardTests {
             let delayed = history.queue
             delayed.suspend()
             history.copy(second)
-            history.queue = DispatchQueue(label: "Vorssaint.Tests.NewerCopy")
+            history.queue = DispatchQueue(label: "Flower.Tests.NewerCopy")
             history.copy(first)
             suite.expect(ready(history) && decoded(.png)?.pixelsWide == 20, "the newer click finishes first")
             let afterNewer = contents.changeCount

@@ -423,7 +423,7 @@ enum LocalizationFeatureContractTests {
         for language in AppLanguage.allCases {
             let code = language == .enUS ? "en" : language.rawValue
             suite.expect(bundleLocalizations.contains(code), "Info.plist declares \(code) as a bundle localization")
-            let finderName = "Vorssaint · " + FeatureStrings.finderNewFile(language).title
+            let finderName = "Flower · " + FeatureStrings.finderNewFile(language).title
             suite.expect(infoStrings("Resources/FinderNewFileExtension", code) == ["CFBundleDisplayName": finderName],
                          "the \(code) extension name agrees with the Finder menu")
             let prompts = language == .enUS
@@ -472,10 +472,10 @@ enum LocalizationFeatureContractTests {
         // that is registered under the other name, and fan control would just
         // never answer.
         let helperTemplate = (try? String(
-            contentsOfFile: "Resources/com.vorssaint.utils.fan-control.plist",
+            contentsOfFile: "Resources/com.axhil43.flower.fan-control.plist",
             encoding: .utf8)) ?? ""
         suite.expect(!helperTemplate.isEmpty, "the helper template reads back")
-        let releaseHelperID = "com.vorssaint.utils.fan-control"
+        let releaseHelperID = "com.axhil43.flower.fan-control"
         let mentions = helperTemplate.components(separatedBy: releaseHelperID).count - 1
         suite.expect(mentions == 3,
                "the helper template names the release service exactly where the build rewrites it (\(mentions))")

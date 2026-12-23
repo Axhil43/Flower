@@ -959,10 +959,10 @@ struct SupportSettings: View {
                 }
 
                 VStack(spacing: 7) {
-                    Text(l10n.s.donateHeading)
+                    Text("Built on Vorssaint")
                         .font(.title2.bold())
                         .multilineTextAlignment(.center)
-                    Text(l10n.s.donateMessage)
+                    Text("Flower is an independent app made from the open source Vorssaint project. It is not made or endorsed by its author. If you like the tools underneath, this supports the person who wrote them.")
                         .font(.system(size: 13.5))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -986,12 +986,12 @@ struct SupportSettings: View {
                         .background(Circle().fill(Color.yellow.opacity(0.14)))
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(l10n.s.supportIntroStarMessage)
+                        Text("Star the original Vorssaint project on GitHub.")
                             .font(.system(size: 13.5, weight: .medium))
                             .fixedSize(horizontal: false, vertical: true)
 
                         Button {
-                            openURL(AppInfo.repositoryURL)
+                            openURL(AppInfo.originalURL)
                         } label: {
                             Label(l10n.s.supportIntroStarButton, systemImage: "star.fill")
                         }

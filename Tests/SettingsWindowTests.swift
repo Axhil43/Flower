@@ -145,9 +145,9 @@ enum SettingsWindowTests {
         expect(!SettingsWindowSupport.collectionBehavior.contains(.canJoinAllSpaces),
                "Settings stays on one Space; it does not follow every Space switch")
         expect(SettingsWindowSupport.keepsAppRegular(overFullScreenApp: false),
-               "away from a full-screen app Settings gives Vorssaint a Dock icon and a place in Command Tab")
+               "away from a full-screen app Settings gives Flower a Dock icon and a place in Command Tab")
         expect(!SettingsWindowSupport.keepsAppRegular(overFullScreenApp: true),
-               "over a full-screen app Settings keeps Vorssaint an accessory app, so its dropdown menus open on that Space")
+               "over a full-screen app Settings keeps Flower an accessory app, so its dropdown menus open on that Space")
 
         for language in AppLanguage.allCases {
             let strings = SettingsNavigationStrings.localized(language)

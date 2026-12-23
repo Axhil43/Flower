@@ -890,7 +890,7 @@ enum MenuPanelRecoveryTests {
             close(host)
             DispatchQueue.main.drain()
             expect(!host.popover.isShown && source.activations == 0,
-                   "a close Vorssaint did not ask for does not hand activation back")
+                   "a close Flower did not ask for does not hand activation back")
         }
         do {
             let host = setup()
@@ -942,7 +942,7 @@ enum MenuPanelRecoveryTests {
             NSWorkspace.shared.frontmostApplication = NSRunningApplication(pid: 777)
             host.showPopover(animate: false)
             expect(NSWorkspace.shared.frontmostApplication === NSRunningApplication.current,
-                   "on a desktop Space the panel still activates Vorssaint")
+                   "on a desktop Space the panel still activates Flower")
         }
         runPresentationDiagnostics(expect)
     }

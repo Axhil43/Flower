@@ -260,9 +260,9 @@ struct FinderNewFileRequest: Codable, Equatable {
 
     static var scheme: String {
         #if VORSSAINT_DEVELOPMENT
-        return "vorssaint-dev-new-file"
+        return "flower-dev-new-file"
         #else
-        return "vorssaint-new-file"
+        return "flower-new-file"
         #endif
     }
 
@@ -327,9 +327,9 @@ enum FinderNewFileExtensionElection {
 enum FinderNewFileExchange {
     private static var menuDomain: CFString {
         #if VORSSAINT_DEVELOPMENT
-        return "com.vorssaint.utils.dev.finder-new-file-menu" as CFString
+        return "com.axhil43.flower.dev.finder-new-file-menu" as CFString
         #else
-        return "com.vorssaint.utils.finder-new-file-menu" as CFString
+        return "com.axhil43.flower.finder-new-file-menu" as CFString
         #endif
     }
 
@@ -348,7 +348,7 @@ enum FinderNewFileExchange {
         CFPreferencesSetValue(snapshotKey, nil, menuDomain,
                               kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         if !CFPreferencesSynchronize(menuDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) {
-            NSLog("Vorssaint Finder menu preferences could not be removed")
+            NSLog("Flower Finder menu preferences could not be removed")
         }
     }
 

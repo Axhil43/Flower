@@ -145,6 +145,12 @@ class ServerTests(unittest.TestCase):
         # Without a valid code, nobody can find out which names exist.
         self.assertEqual(self.call("join", {"code": "nope", "name": "sam"})[0], 403)
 
+    def test_approving_by_username(self):
+        data = self.member("Sam", approve=False)
+        self.assertTrue(self.store.set_status("@Sam", "approved"))
+        self.assertEqual(self.call("channels", token=data["token"])[0], 200)
+        self.assertFalse(self.store.set_status("nobody", "approved"))
+
     def test_channel_previews_show_only_your_own_messages(self):
         sam, ana, eve = self.member("Sam"), self.member("Ana"), self.member("Eve")
         self.call("messages", {"channel": "@" + ana["member_id"], "text": "secret"}, sam["token"])
