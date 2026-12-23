@@ -2,7 +2,7 @@
 
 ## Build and open
 
-    ./build.sh
+    ./build.sh --dev
     open "build/stage.noindex/Vorssaint (Developer).app"
 
 ## Shortcuts
