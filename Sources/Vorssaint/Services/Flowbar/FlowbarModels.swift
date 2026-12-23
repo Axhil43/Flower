@@ -33,6 +33,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
     case claude
     case gpt
     case gemini
+    case local
 
     var id: String { rawValue }
 
@@ -42,6 +43,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "Claude"
         case .gpt: return "GPT"
         case .gemini: return "Gemini"
+        case .local: return "Flower AI"
         }
     }
 
@@ -51,6 +53,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "Claude"
         case .gpt: return "GPT"
         case .gemini: return "Gemini"
+        case .local: return "Local"
         }
     }
 
@@ -60,6 +63,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "Anthropic reasoning & deep research"
         case .gpt: return "OpenAI analysis, coding & tutoring"
         case .gemini: return "Google multimodal & fast synthesis"
+        case .local: return "Free and on this Mac, using Ollama. No API key."
         }
     }
 
@@ -69,6 +73,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "FlowbarClaude"
         case .gpt: return "FlowbarChatGPT"
         case .gemini: return "FlowbarGemini"
+        case .local: return nil
         }
     }
 
@@ -78,6 +83,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "sparkles"
         case .gpt: return "brain.head.profile"
         case .gemini: return "atom"
+        case .local: return "camera.macro"
         }
     }
 
@@ -87,6 +93,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return Color(red: 0.88, green: 0.49, blue: 0.30)
         case .gpt: return Color(red: 0.16, green: 0.72, blue: 0.56)
         case .gemini: return Color(red: 0.35, green: 0.56, blue: 1.0)
+        case .local: return Color(red: 0.86, green: 0.42, blue: 0.72)
         }
     }
 }
@@ -94,6 +101,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
 enum FlowbarSideTab: String, CaseIterable, Identifiable {
     case map
     case chat
+    case teach
     case server
     case tutors
     case apps
@@ -105,6 +113,7 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         switch self {
         case .map: return "Map"
         case .chat: return "AI"
+        case .teach: return "Teach"
         case .server: return "Team"
         case .tutors: return "Tutors"
         case .apps: return "Apps"
@@ -116,6 +125,7 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         switch self {
         case .map: return "hexagon.fill"
         case .chat: return "bubble.left.and.bubble.right.fill"
+        case .teach: return "lightbulb.fill"
         case .server: return "number.square.fill"
         case .tutors: return "graduationcap.fill"
         case .apps: return "square.grid.2x2.fill"
@@ -327,6 +337,9 @@ final class FlowbarSettings: ObservableObject {
         static let discordWebhook = "flowbar2.discordWebhookURL"
         static let debateRounds = "flowbar2.groupDebateSynthesis"
         static let customTutors = "flowbar2.customTutors"
+        static let localEnabled = "flowbar2.local.enabled"
+        static let localModel = "flowbar2.model.local"
+        static let miniBot = "flowbar2.miniBot"
     }
 
     @Published var dockEdge: FlowbarDockEdge {
@@ -390,6 +403,19 @@ final class FlowbarSettings: ObservableObject {
         didSet { saveCustomTutors() }
     }
 
+    @Published var localEnabled: Bool {
+        didSet { d.set(localEnabled, forKey: Key.localEnabled) }
+    }
+    @Published var localModel: String {
+        didSet { d.set(localModel, forKey: Key.localModel) }
+    }
+    @Published var miniBotEnabled: Bool {
+        didSet {
+            d.set(miniBotEnabled, forKey: Key.miniBot)
+            FlowbarMiniBot.shared.sync()
+        }
+    }
+
     var allTutors: [FlowbarTutorAgent] {
         FlowbarTutorAgent.builtIn + customTutors
     }
@@ -399,15 +425,19 @@ final class FlowbarSettings: ObservableObject {
         case .claude: return !claudeAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .gpt: return !openAIAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .gemini: return !geminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .group: return hasKey(for: .claude) || hasKey(for: .gpt) || hasKey(for: .gemini)
+        case .local: return localEnabled
+        case .group: return [FlowbarAIProvider.claude, .gpt, .gemini, .local].contains { hasKey(for: $0) }
         }
     }
 
     var configuredModelCount: Int {
-        [FlowbarAIProvider.claude, .gpt, .gemini].filter { hasKey(for: $0) }.count
+        [FlowbarAIProvider.claude, .gpt, .gemini, .local].filter { hasKey(for: $0) }.count
     }
 
     private init() {
+        self.localEnabled = d.bool(forKey: Key.localEnabled)
+        self.localModel = d.string(forKey: Key.localModel) ?? "gemma3"
+        self.miniBotEnabled = d.object(forKey: Key.miniBot) == nil ? true : d.bool(forKey: Key.miniBot)
         self.dockEdge = FlowbarDockEdge(rawValue: d.string(forKey: Key.edge) ?? "right") ?? .right
         self.edgeHoverEnabled = d.object(forKey: Key.edgeHoverEnabled) == nil ? true : d.bool(forKey: Key.edgeHoverEnabled)
         self.hotkeyEnabled = d.object(forKey: Key.hotkeyEnabled) == nil ? true : d.bool(forKey: Key.hotkeyEnabled)

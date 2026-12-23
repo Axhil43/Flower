@@ -3,6 +3,40 @@
 
 import Foundation
 
+/// One-tap set-ups for the screen and the tutor.
+enum FlowbarMode: String, CaseIterable {
+    case off, focus, study, night
+
+    var label: String { rawValue.capitalized }
+
+    var dim: Double {
+        switch self {
+        case .off: return 0
+        case .focus: return 0.25
+        case .study: return 0.45
+        case .night: return 0.65
+        }
+    }
+
+    var warm: Double {
+        switch self {
+        case .off: return 0
+        case .focus: return 0.08
+        case .study: return 0.16
+        case .night: return 0.28
+        }
+    }
+
+    /// The built-in tutor that suits the mode.
+    var tutorName: String? {
+        switch self {
+        case .focus: return "Task Planner"
+        case .study: return "Study Tutor"
+        case .off, .night: return nil
+        }
+    }
+}
+
 /// Typed commands accepted by the panel's message fields, such as `/dim 40`.
 enum FlowbarCommand: Equatable {
     enum Change: Equatable {
@@ -31,9 +65,11 @@ enum FlowbarCommand: Equatable {
     case annotate
     case lock
     case help
+    case mode(FlowbarMode)
+    case explain(String)
     case unknown(String)
 
-    static let helpText = "/dim 40 · /bright 80 · /warm 20 · /panel 30 (or up, down) · /clear · /left · /right · /hide · /annotate · /lock"
+    static let helpText = "/dim 40 · /bright 80 · /warm 20 · /panel 30 (or up, down) · /clear · /left · /right · /hide · /annotate · /lock · /focus · /study · /night · /explain your question"
 
     /// Nil when the text is an ordinary message rather than a command.
     static func parse(_ input: String) -> FlowbarCommand? {
@@ -60,6 +96,13 @@ enum FlowbarCommand: Equatable {
         }
 
         switch (name, change) {
+        case ("focus", _): return .mode(.focus)
+        case ("study", _): return .mode(.study)
+        case ("night", _): return .mode(.night)
+        case ("explain", _), ("teach", _):
+            // Keep the question as typed; only the command word is matched in lower case.
+            let question = text.dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces)
+            return .explain(question)
         case ("dim", let change?): return .dim(change)
         case ("warm", let change?): return .warm(change)
         case ("panel", let change?): return .panelDim(change)

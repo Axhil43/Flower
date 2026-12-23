@@ -131,6 +131,7 @@ final class FlowbarSideDockController: ObservableObject {
         syncHotKeys()
         installMouseMonitors()
         applyDimming()
+        FlowbarMiniBot.shared.sync()
     }
 
     // MARK: - Showing and hiding
@@ -257,6 +258,16 @@ final class FlowbarSideDockController: ObservableObject {
         case .lock:
             FlowbarDCServerStore.shared.lock()
             report("Chat server locked")
+        case .mode(let mode):
+            settings.screenDimming = mode.dim
+            settings.warmTint = mode.warm
+            if let tutor = FlowbarTutorAgent.builtIn.first(where: { $0.name == mode.tutorName }) {
+                FlowbarAIService.shared.activeTutor = tutor
+            }
+            report("\(mode.label) mode")
+        case .explain(let question):
+            show(tab: .teach)
+            Task { await FlowbarTutorEngine.shared.explain(question) }
         case .help:
             report(FlowbarCommand.helpText, seconds: 9)
         case .unknown(let text):

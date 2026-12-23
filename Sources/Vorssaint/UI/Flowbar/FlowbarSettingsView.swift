@@ -24,6 +24,25 @@ struct FlowbarSettingsView: View {
                     caption("Keys are kept in your keychain and sent only to their own provider.")
                 }
 
+                section("Flower AI (free, on this Mac)") {
+                    Toggle("Use a local model", isOn: $settings.localEnabled)
+                    HStack(spacing: 6) {
+                        TextField("Model name", text: $settings.localModel).flowerField()
+                        if let models = ai.availableModels[.local], !models.isEmpty {
+                            Menu("Models") {
+                                ForEach(models, id: \.self) { id in
+                                    Button(id) { settings.localModel = id }
+                                }
+                            }
+                            .fixedSize()
+                        } else {
+                            Button("Load models") { Task { await ai.loadModels(for: .local) } }
+                                .controlSize(.small)
+                        }
+                    }
+                    caption("Install Ollama from ollama.com, then run \"ollama pull gemma3\" in Terminal. Answers are weaker than the paid models.")
+                }
+
                 section("Side panel") {
                     HStack {
                         label("Screen edge")
@@ -39,6 +58,7 @@ struct FlowbarSettingsView: View {
                     }
                     Toggle("Open when the pointer touches the edge", isOn: $settings.edgeHoverEnabled)
                     Toggle("Close when the pointer leaves", isOn: $settings.autoHide)
+                    Toggle("Show the mini bot", isOn: $settings.miniBotEnabled)
                     HStack {
                         label("Width")
                         Slider(value: $settings.panelWidth, in: 360...560) { editing in

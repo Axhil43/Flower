@@ -44,3 +44,12 @@ certificate their Macs trust.
 - The team server answers only approved members. Its database is not encrypted,
   so whoever controls the host computer can read it.
 - A Discord webhook, if you set one, copies posts outside all of this.
+
+## Screen tutor, mini bot and modes
+
+- **Teach tab** or `/explain your question`: takes one screenshot, sends it to the chosen model, lists the steps, frames the matching spot on screen and writes notes on the whiteboard. Framing is the model's estimate and can be off.
+- **Mini bot**: the round floating button opens the Teach tab. Drag it to move it; turn it off in Settings.
+- **Modes**: `/focus`, `/study`, `/night`, or the buttons under the panel. `/clear` turns dimming off.
+- **Flower AI**: free local model through [Ollama](https://ollama.com). Install it, run `ollama pull gemma3`, then turn it on in Settings.
+
+The screen tutor is an original implementation inspired by the idea behind [Clicky](https://github.com/farzaa/clicky); no Clicky code is used.

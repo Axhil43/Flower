@@ -14,7 +14,8 @@ final class FlowbarAIService: ObservableObject {
         .group: [],
         .claude: [],
         .gpt: [],
-        .gemini: []
+        .gemini: [],
+        .local: []
     ]
     @Published var activeProvider: FlowbarAIProvider = .group
     @Published var activeTutor: FlowbarTutorAgent = FlowbarTutorAgent.builtIn[0]
@@ -91,7 +92,7 @@ final class FlowbarAIService: ObservableObject {
         let systemPrompt = tutor.systemPrompt
 
         if provider == .group {
-            let enabled: [FlowbarAIProvider] = [.claude, .gpt, .gemini].filter { settings.hasKey(for: $0) }
+            let enabled: [FlowbarAIProvider] = [.claude, .gpt, .gemini, .local].filter { settings.hasKey(for: $0) }
             if enabled.isEmpty {
                 append(FlowbarChatMessage(
                     role: "system",
@@ -180,7 +181,9 @@ final class FlowbarAIService: ObservableObject {
                     role: "system",
                     senderName: provider.displayName,
                     provider: provider,
-                    text: "\(provider.displayName) API key is not set yet. Open the **API** tab to add it."
+                    text: provider == .local
+                        ? "Flower AI is off. Turn it on in Settings."
+                        : "\(provider.displayName) API key is not set yet. Open Settings to add it."
                 ), to: provider)
                 return
             }
@@ -309,9 +312,46 @@ final class FlowbarAIService: ObservableObject {
             }
             return joined(replyParts.compactMap { $0["text"] as? String })
 
+        case .local:
+            var turns: [[String: Any]] = [["role": "system", "content": systemPrompt]]
+            turns.append(contentsOf: messages)
+            var turn: [String: Any] = ["role": "user", "content": prompt]
+            if let imageBase64PNG { turn["images"] = [imageBase64PNG] }
+            turns.append(turn)
+            let json = try await postJSON(
+                "\(Self.localServer)/api/chat",
+                headers: [:],
+                body: ["model": settings.localModel, "messages": turns, "stream": false],
+                provider: "Flower AI"
+            )
+            guard let message = json["message"] as? [String: Any],
+                  let text = message["content"] as? String else {
+                throw FlowbarAIError.badResponse("Flower AI returned an unexpected reply.")
+            }
+            return joined([text])
+
         case .group:
             throw FlowbarAIError.invalidProvider
         }
+    }
+
+    /// Ollama listens only on this Mac, so nothing sent here leaves it.
+    private static let localServer = "http://127.0.0.1:11434"
+
+    /// One question outside the chat feed, used by the screen tutor.
+    func ask(
+        _ provider: FlowbarAIProvider,
+        prompt: String,
+        system: String,
+        imageBase64PNG: String?
+    ) async throws -> String {
+        try await querySingle(
+            provider: provider,
+            prompt: prompt,
+            systemPrompt: system,
+            imageBase64PNG: imageBase64PNG,
+            history: []
+        )
     }
 
     private func joined(_ texts: [String]) -> String {
@@ -326,6 +366,7 @@ final class FlowbarAIService: ObservableObject {
         case .claude: raw = settings.claudeAPIKey
         case .gpt: raw = settings.openAIAPIKey
         case .gemini: raw = settings.geminiAPIKey
+        case .local: return [:]
         case .group: throw FlowbarAIError.invalidProvider
         }
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -376,6 +417,7 @@ final class FlowbarAIService: ObservableObject {
         case .claude: address = "https://api.anthropic.com/v1/models?limit=100"
         case .gpt: address = "https://api.openai.com/v1/models"
         case .gemini: address = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200"
+        case .local: address = "\(Self.localServer)/api/tags"
         case .group: return
         }
         do {
@@ -398,6 +440,8 @@ final class FlowbarAIService: ObservableObject {
                     (id.hasPrefix("gpt-") || id.hasPrefix("o") || id.hasPrefix("chat"))
                         && !id.hasPrefix("omni") && !other.contains { id.contains($0) }
                 }
+            case .local:
+                names = rows.compactMap { $0["name"] as? String }
             default:
                 names = rows.compactMap { $0["id"] as? String }
             }

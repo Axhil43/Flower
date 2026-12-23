@@ -19,6 +19,7 @@ struct FlowbarSideDockView: View {
                 switch dock.selectedTab {
                 case .map: FlowbarMapWheelView()
                 case .chat: FlowbarAIChatView()
+                case .teach: FlowbarTeachView()
                 case .server: FlowbarDCServerView()
                 case .tutors: FlowbarTutorsView()
                 case .apps: FlowbarQuickAppsView()
@@ -49,7 +50,7 @@ struct FlowbarSideDockView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Flower")
                     .font(.system(size: 15, weight: .semibold))
-                Text("\(settings.configuredModelCount) of 3 models connected")
+                Text("\(settings.configuredModelCount) of 4 models connected")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -132,8 +133,7 @@ struct FlowbarSideDockView: View {
                             && abs(settings.warmTint - Self.presets[$0].warm) < 0.01
                     }
                 ) { index in
-                    settings.screenDimming = Self.presets[index].dim
-                    settings.warmTint = Self.presets[index].warm
+                    dock.run(.mode(FlowbarMode.allCases[index]))
                 }
                 FlowerIconButton(symbol: "slider.horizontal.3", help: "Warmth and panel dim",
                                  active: showingMoreDisplay) {
@@ -145,9 +145,7 @@ struct FlowbarSideDockView: View {
         .padding(.vertical, 10)
     }
 
-    private static let presets: [(name: String, dim: Double, warm: Double)] = [
-        ("Off", 0, 0), ("Focus", 0.25, 0.08), ("Study", 0.45, 0.16), ("Night", 0.65, 0.28)
-    ]
+    private static let presets = FlowbarMode.allCases.map { (name: $0.label, dim: $0.dim, warm: $0.warm) }
 
     private func slider(_ title: String, symbol: String, value: Binding<Double>,
                         range: ClosedRange<Double>) -> some View {
