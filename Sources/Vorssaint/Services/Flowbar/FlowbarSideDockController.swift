@@ -139,6 +139,7 @@ final class FlowbarSideDockController: ObservableObject {
         installMouseMonitors()
         applyDimming()
         FlowbarMiniBot.shared.sync()
+        FlowbarServerHost.shared.startIfEnabled()
     }
 
     // MARK: - Showing and hiding

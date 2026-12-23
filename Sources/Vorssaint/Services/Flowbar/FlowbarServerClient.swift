@@ -13,6 +13,29 @@ struct FlowbarServerClient {
     struct Member: Decodable {
         let name: String
         let status: String
+        // Missing on a server that has not been updated.
+        let admin: Bool?
+    }
+
+    struct Person: Decodable, Identifiable, Equatable {
+        let id: String
+        let name: String
+        let status: String
+        let admin: Bool
+    }
+
+    /// The address and one-time code inside an invite, whatever text is around it.
+    struct Invite: Equatable {
+        let address: String
+        let code: String
+
+        init?(_ text: String) {
+            guard let range = text.range(of: "https?://[^\\s#]+/join#[A-Za-z0-9_-]+", options: .regularExpression) else { return nil }
+            let parts = text[range].components(separatedBy: "/join#")
+            guard parts.count == 2 else { return nil }
+            address = parts[0]
+            code = parts[1]
+        }
     }
 
     struct Joined: Decodable {
@@ -39,6 +62,8 @@ struct FlowbarServerClient {
         let ts: Double
     }
 
+    private struct Code: Decodable { let code: String }
+    private struct People: Decodable { let members: [Person] }
     private struct Channels: Decodable { let channels: [Channel] }
     private struct Messages: Decodable { let messages: [Message] }
     private struct Created: Decodable {}
@@ -64,6 +89,21 @@ struct FlowbarServerClient {
 
     func me() async throws -> Member {
         try await send("v1/me")
+    }
+
+    /// Owner only: a code for one person.
+    func invite() async throws -> String {
+        let reply: Code = try await send("v1/invites", body: [:])
+        return reply.code
+    }
+
+    func people() async throws -> [Person] {
+        let reply: People = try await send("v1/members")
+        return reply.members
+    }
+
+    func setStatus(_ status: String, of person: String) async throws {
+        let _: Created = try await send("v1/members", body: ["id": person, "status": status])
     }
 
     func channels() async throws -> [Channel] {

@@ -33,6 +33,12 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+VERSION = 2
+JOIN_PAGE = b"""<!doctype html><meta name="viewport" content="width=device-width"><title>Flower invite</title>
+<body style="font:17px/1.5 system-ui;max-width:32em;margin:15vh auto;padding:0 1em">
+<h1>You are invited to Flower</h1>
+<p>Copy this whole link from the address bar. In Flower on your Mac, open Messages, then People, and paste it.</p>
+<p>Do not have Flower yet? <a href="https://github.com/Axhil43/Flower">Get it here</a>.</p>"""
 MAX_BODY = 6 * 1024 * 1024
 MAX_TEXT = 20_000
 ROLES = {"You", "Claude", "GPT", "Gemini", "R&D", "Flower AI", "My AI", "Groq"}
@@ -72,6 +78,8 @@ class Store:
                 CREATE INDEX IF NOT EXISTS by_channel ON messages(channel, seq);
                 """
             )
+            if "admin" not in [row[1] for row in db.execute("PRAGMA table_info(members)")]:
+                db.execute("ALTER TABLE members ADD COLUMN admin INTEGER NOT NULL DEFAULT 0")
             db.executemany("INSERT OR IGNORE INTO channels VALUES(?, ?)", DEFAULT_CHANNELS)
 
     def open(self):
@@ -99,15 +107,44 @@ class Store:
             db.execute("DELETE FROM invites WHERE code = ?", (digest(code),))
             member, token = uuid.uuid4().hex[:8], secrets.token_urlsafe(32)
             db.execute(
-                "INSERT INTO members VALUES(?, ?, ?, 'pending', ?)",
+                "INSERT INTO members(id, name, token, status, created) VALUES(?, ?, ?, 'pending', ?)",
                 (member, name, digest(token), time.time()),
             )
         return member, token
 
+    def own(self, name):
+        """A new token for the person who runs this server.
+
+        Only reachable from the command line, so it takes access to this
+        computer. None when another member already has the name.
+        """
+        token = secrets.token_urlsafe(32)
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            owner = db.execute("SELECT id, name FROM members WHERE admin = 1").fetchone()
+            taken = db.execute("SELECT id FROM members WHERE lower(name) = ?", (name,)).fetchone()
+            if owner and taken and taken[0] != owner[0]:
+                return None
+            row = owner or taken
+            if row:
+                # The owner may pick another name, and keeps their conversations.
+                db.execute(
+                    "UPDATE members SET name = ?, token = ?, status = 'approved', admin = 1 WHERE id = ?",
+                    (name, digest(token), row[0]),
+                )
+                if owner:
+                    db.execute("UPDATE messages SET author = ? WHERE author = ?", (name, owner[1]))
+            else:
+                db.execute(
+                    "INSERT INTO members(id, name, token, status, created, admin) VALUES(?, ?, ?, 'approved', ?, 1)",
+                    (uuid.uuid4().hex[:8], name, digest(token), time.time()),
+                )
+        return token
+
     def member(self, token):
         with self.open() as db:
             return db.execute(
-                "SELECT id, name, status FROM members WHERE token = ?", (digest(token),)
+                "SELECT id, name, status, admin FROM members WHERE token = ?", (digest(token),)
             ).fetchone()
 
     def room(self, member, channel):
@@ -169,6 +206,8 @@ class Limiter:
         with self.lock:
             recent = [t for t in self.failures.get(address, []) if now - t < self.window]
             recent.append(now)
+            if len(self.failures) > 10_000:
+                self.failures.clear()
             self.failures[address] = recent[-(self.limit + 1):]
             return len(recent) > self.limit
 
@@ -192,7 +231,17 @@ class Handler(BaseHTTPRequestHandler):
             self.request.do_handshake()
         super().setup()
 
+    def address(self):
+        """Who is asking. Everyone who comes through a proxy on this computer
+        shares its address, so the proxy's own note of the visitor is used."""
+        peer = self.client_address[0]
+        forwarded = self.headers.get("X-Forwarded-For", "")
+        return forwarded.split(",")[-1].strip()[:64] or peer if peer == "127.0.0.1" else peer
+
     def log_message(self, fmt, *args):
+        # Bots scan every public address; their guesses are not worth a line.
+        if "/v1/" not in getattr(self, "path", ""):
+            return
         sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
 
     def reply(self, status, payload):
@@ -204,12 +253,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def body(self):
+    def body(self, limit=MAX_BODY):
         try:
             length = int(self.headers.get("Content-Length", ""))
         except ValueError:
             raise Refused(411, "Content-Length required")
-        if not 0 <= length <= MAX_BODY:
+        if not 0 <= length <= limit:
             raise Refused(413, "Too large")
         try:
             data = json.loads(self.rfile.read(length))
@@ -220,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
         return data
 
     def deny(self, status, message):
-        if self.server.limiter.failed(self.client_address[0]):
+        if self.server.limiter.failed(self.address()):
             raise Refused(429, "Too many attempts. Try again later.")
         raise Refused(status, message)
 
@@ -241,7 +290,7 @@ class Handler(BaseHTTPRequestHandler):
             url = urlparse(self.path)
             route = getattr(self, "%s_%s" % (method, url.path.strip("/").replace("/", "_")), None)
             if route is None:
-                self.deny(404, "Not found")
+                raise Refused(404, "Not found")
             route(parse_qs(url.query))
         except Refused as refusal:
             self.reply(refusal.status, {"error": refusal.message})
@@ -252,11 +301,59 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.handle_request("post")
 
+    def get_v1_hello(self, query):
+        self.reply(200, {"flower": VERSION})
+
+    def get_join(self, query):
+        """Where an invite link leads in a browser. The code stays after the #,
+        which browsers do not send."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(JOIN_PAGE)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        self.wfile.write(JOIN_PAGE)
+
+    def owner(self):
+        member = self.authorize()
+        if not member[3]:
+            raise Refused(403, "Only the owner of this server can do that")
+        return member
+
+    def post_v1_invites(self, query):
+        self.owner()
+        self.body()
+        self.reply(201, {"code": self.server.store.invite()})
+
+    def get_v1_members(self, query):
+        self.owner()
+        with self.server.store.open() as db:
+            rows = db.execute("SELECT id, name, status, admin FROM members ORDER BY created").fetchall()
+        self.reply(200, {"members": [
+            {"id": i, "name": n, "status": s, "admin": bool(a)} for i, n, s, a in rows]})
+
+    def post_v1_members(self, query):
+        owner = self.owner()
+        data = self.body()
+        member, status = text_field(data, "id", 40), text_field(data, "status", 20)
+        if member == owner[0] or status not in ("approved", "revoked", "declined"):
+            raise Refused(400, "That change is not possible")
+        with self.server.store.open() as db:
+            if status == "declined":
+                # Never let in, so nothing is kept and the name is free again.
+                done = db.execute("DELETE FROM members WHERE id = ? AND status = 'pending'", (member,))
+            else:
+                done = db.execute("UPDATE members SET status = ? WHERE id = ?", (status, member))
+        if done.rowcount != 1:
+            raise Refused(404, "No such member")
+        self.reply(200, {"id": member})
+
     def post_v1_join(self, query):
         # Checked before the code, so a blocked address learns nothing.
-        if self.server.limiter.blocked(self.client_address[0]):
+        if self.server.limiter.blocked(self.address()):
             raise Refused(429, "Too many attempts. Try again later.")
-        data = self.body()
+        data = self.body(limit=4096)
         code = text_field(data, "code", 100)
         name = text_field(data, "name", 40).strip().lstrip("@").lower()
         if not USERNAME.match(name):
@@ -270,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def get_v1_me(self, query):
         member = self.authorize(approved=False)
-        self.reply(200, {"member_id": member[0], "name": member[1], "status": member[2]})
+        self.reply(200, {"member_id": member[0], "name": member[1], "status": member[2], "admin": bool(member[3])})
 
     def get_v1_channels(self, query):
         member = self.authorize()
@@ -387,6 +484,12 @@ def make_server(store, host, port, cert=None, key=None):
     return server
 
 
+def stop_with_parent(server, parent):
+    while os.getppid() == parent:
+        time.sleep(2)
+    server.shutdown()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", default=os.path.expanduser("~/.flower-server"))
@@ -396,6 +499,8 @@ def main(argv=None):
     serve.add_argument("--port", type=int, default=8787)
     serve.add_argument("--cert")
     serve.add_argument("--key")
+    serve.add_argument("--with-parent", action="store_true", help="stop when the program that started this ends")
+    commands.add_parser("owner").add_argument("name")
     commands.add_parser("invite")
     commands.add_parser("members")
     for name in ("approve", "revoke", "delete"):
@@ -405,11 +510,21 @@ def main(argv=None):
 
     if args.command == "serve":
         server = make_server(store, args.host, args.port, args.cert, args.key)
+        if args.with_parent:
+            threading.Thread(target=stop_with_parent, args=(server, os.getppid()), daemon=True).start()
         print("Flower server on %s:%d" % (args.host, server.server_address[1]))
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+    elif args.command == "owner":
+        name = args.name.strip().lstrip("@").lower()
+        if not USERNAME.match(name):
+            raise SystemExit("Use 2 to 20 letters, numbers, dots or underscores as your username")
+        token = store.own(name)
+        if token is None:
+            raise SystemExit("Someone on your server already uses that name. Pick another one.")
+        print(json.dumps({"name": name, "token": token}))
     elif args.command == "invite":
         print(store.invite())
     elif args.command == "members":

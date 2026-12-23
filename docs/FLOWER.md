@@ -23,20 +23,18 @@ Brightness needs Display brightness switched on in Settings.
 
 ## Team server
 
-On the computer that hosts it (yours, as the developer):
+1. Install [Tailscale](https://tailscale.com) and sign in. It gives your Mac an `https://` address.
+2. In Flower, open Messages, People, and press **Start** under "Start my own private server".
+3. Press **Invite someone** and send the copied message to one friend. The link works once, for 24 hours.
+4. Your friend pastes it under "I have an invite" and picks a username.
+5. Press **Let in** when their name appears.
 
-    ./Server/start-server.sh                               # leave running
-    python3 Server/flower_server.py invite                 # one code per person, 24 hours
-    python3 Server/flower_server.py members                # see who asked
-    python3 Server/flower_server.py approve USERNAME
-    python3 Server/flower_server.py revoke USERNAME
+The server runs while Flower is open and your Mac is awake. **Members** removes
+people. The address is reachable from the internet, but a stranger gets nothing
+without an invite and your approval.
 
-On the same Mac, the address to enter under Messages, People is `http://127.0.0.1:8787`.
-Friends need an `https://` address. With [Tailscale](https://tailscale.com) installed,
-`start-server.sh` makes one with Tailscale Funnel, and friends do not need Tailscale.
-The address is reachable from the internet; people still get in only with a
-code and your approval. Messages work only while your Mac is awake and the
-server is running.
+To run it without the app, use `Server/start-server.sh`, and `invite`,
+`members`, `approve USERNAME` and `revoke USERNAME` of `Server/flower_server.py`.
 
 ## What the lock covers
 

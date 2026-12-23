@@ -20,6 +20,7 @@ final class FlowbarDCServerStore: ObservableObject {
     static let shared = FlowbarDCServerStore()
 
     private static let modeKey = "flowbar2.serverMode"
+    private static let membershipKey = "flowbar2.serverMembership"
     private static let urlKey = "flowbar2.serverURL"
     private static let tokenKey = "flowbar2.serverToken"
     private static let cipherKey = "flowbar2.serverCipherKey"
@@ -42,7 +43,13 @@ final class FlowbarDCServerStore: ObservableObject {
     @Published var drafts: [String: String] = [:]
     @Published private(set) var mode: FlowbarServerMode
     /// Team mode only: "none", "pending", "approved" or "revoked".
-    @Published private(set) var membership = "none"
+    @Published private(set) var membership = "none" {
+        didSet { if isUnlocked { UserDefaults.standard.set(membership, forKey: Self.membershipKey) } }
+    }
+    /// This person runs the server, and lets others in.
+    @Published private(set) var isOwner = false
+    @Published private(set) var people: [FlowbarServerClient.Person] = []
+    @Published private(set) var isJoining = false
     @Published private(set) var serverAddress: String
 
     private var key: SymmetricKey?
@@ -205,6 +212,8 @@ final class FlowbarDCServerStore: ObservableObject {
         drafts = [:]
         isConversationOpen = false
         myName = ""
+        isOwner = false
+        people = []
         attachmentCache = [:]
         key = nil
         token = ""
@@ -232,7 +241,7 @@ final class FlowbarDCServerStore: ObservableObject {
             guard openLocal() else { return false }
         case .team:
             token = FlowbarKeychain.string(Self.tokenKey)
-            membership = token.isEmpty ? "none" : "pending"
+            membership = token.isEmpty ? "none" : (UserDefaults.standard.string(forKey: Self.membershipKey) ?? "pending")
             channels = FlowbarDCChannel.defaults
             messages = []
         }
@@ -471,7 +480,10 @@ final class FlowbarDCServerStore: ObservableObject {
         }
         let invite = code.trimmingCharacters(in: .whitespacesAndNewlines)
         let started = session
+        isJoining = true
+        notice = nil
         Task { @MainActor in
+            defer { isJoining = false }
             do {
                 let joined = try await FlowbarServerClient(base: url).join(code: invite, name: name)
                 // The code is spent, so the token is kept even if the panel locked meanwhile.
@@ -491,7 +503,66 @@ final class FlowbarDCServerStore: ObservableObject {
         }
     }
 
+    /// Joins with a pasted invite, which holds the address and the code.
+    func join(invite text: String, name: String) {
+        guard let invite = FlowbarServerClient.Invite(text) else {
+            notice = "That does not look like an invite. Copy the whole link and paste it again."
+            return
+        }
+        join(address: invite.address, code: invite.code, name: name)
+    }
+
+    /// Makes this Mac the server, with this person as its owner.
+    func startOwnServer(name: String) {
+        let started = session
+        isJoining = true
+        notice = nil
+        Task { @MainActor in
+            defer { isJoining = false }
+            do {
+                let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                let access = try await FlowbarServerHost.shared.becomeOwner(named: clean)
+                guard FlowbarKeychain.setString(access, for: Self.tokenKey) else {
+                    notice = "The keychain refused to store your access."
+                    return
+                }
+                serverAddress = FlowbarServerHost.localAddress
+                UserDefaults.standard.set(serverAddress, forKey: Self.urlKey)
+                guard started == session else { return }
+                token = access
+                membership = "approved"
+                isOwner = true
+                refreshTeam()
+            } catch {
+                if started == session { notice = error.localizedDescription }
+            }
+        }
+    }
+
+    /// Hands over a message with an invite for one person.
+    func makeInvite(_ done: @escaping (String) -> Void) {
+        guard let address = FlowbarServerHost.shared.publicAddress else {
+            notice = FlowbarServerHost.shared.problem ?? "Friends cannot reach your server yet."
+            return
+        }
+        withTeam { client in
+            let code = try await client.invite()
+            return { _ in
+                done("Join me on Flower. In the app, open Messages, then People, and paste this link: \(address)/join#\(code)")
+            }
+        }
+    }
+
+    /// "approved", "declined" or "revoked".
+    func setStatus(_ status: String, of person: FlowbarServerClient.Person) {
+        withTeam { client in
+            try await client.setStatus(status, of: person.id)
+            return { $0.refreshTeam() }
+        }
+    }
+
     func leaveServer() {
+        if isOwner || FlowbarServerHost.shared.isEnabled { FlowbarServerHost.shared.stop() }
         session += 1
         FlowbarKeychain.setString("", for: Self.tokenKey)
         token = ""
@@ -499,6 +570,8 @@ final class FlowbarDCServerStore: ObservableObject {
         messages = []
         isConversationOpen = false
         myName = ""
+        isOwner = false
+        people = []
         notice = nil
     }
 
@@ -512,6 +585,9 @@ final class FlowbarDCServerStore: ObservableObject {
                 return { $0.membership = me.status }
             }
             let rooms = try await client.channels()
+            var members: [FlowbarServerClient.Person]?
+            if me.admin == true { members = try? await client.people() }
+            let everyone = members
             // The chosen conversation may belong to another server or a removed member.
             var posts: [FlowbarServerClient.Message] = []
             if rooms.contains(where: { $0.name == channel }) {
@@ -527,6 +603,8 @@ final class FlowbarDCServerStore: ObservableObject {
                 store.attachmentCache = fetched
                 store.membership = me.status
                 store.myName = me.name
+                store.isOwner = me.admin == true
+                if let everyone, store.people != everyone { store.people = everyone }
                 store.channels = rooms.map { room in
                     // A person is listed by ID, with their name as the topic.
                     let person = room.name.hasPrefix("@")
@@ -574,6 +652,16 @@ final class FlowbarDCServerStore: ObservableObject {
                 apply(self)
             } catch {
                 guard started == session else { return }
+                if (error as? FlowbarServerClient.Failure)?.status == 401 {
+                    // Declined, or signed in elsewhere: asking again is pointless.
+                    FlowbarKeychain.setString("", for: Self.tokenKey)
+                    token = ""
+                    membership = "none"
+                    messages = []
+                    isConversationOpen = false
+                    notice = "You are no longer signed in here. If your request was declined, ask for a new invite."
+                    return
+                }
                 if (error as? FlowbarServerClient.Failure)?.status == 403 {
                     messages = []
                     membership = "revoked"

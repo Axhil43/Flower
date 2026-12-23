@@ -145,6 +145,77 @@ class ServerTests(unittest.TestCase):
         # Without a valid code, nobody can find out which names exist.
         self.assertEqual(self.call("join", {"code": "nope", "name": "sam"})[0], 403)
 
+    def test_strangers_scanning_do_not_lock_anyone_out(self):
+        for _ in range(30):
+            self.assertEqual(self.call("../.env")[0], 404)
+        self.member("Sam")
+
+    def test_visitors_behind_the_proxy_are_limited_one_by_one(self):
+        def join(code, visitor):
+            request = urllib.request.Request(
+                self.base + "join", data=json.dumps({"code": code, "name": "eve"}).encode(),
+                headers={"X-Forwarded-For": visitor})
+            try:
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    return response.status
+            except urllib.error.HTTPError as error:
+                with error:
+                    return error.code
+        self.assertEqual([join("x", "203.0.113.5") for _ in range(12)][-1], 429)
+        self.assertEqual(join(self.store.invite(), "203.0.113.9"), 201)
+
+    def test_the_owner_invites_approves_and_removes(self):
+        owner = self.store.own("akhil")
+        self.assertTrue(self.call("me", token=owner)[1]["admin"])
+        code = self.call("invites", {}, owner)[1]["code"]
+        sam = self.call("join", {"code": code, "name": "sam"})[1]
+        self.assertEqual(self.call("channels", token=sam["token"])[0], 403)
+        waiting = [m for m in self.call("members", token=owner)[1]["members"] if m["status"] == "pending"]
+        self.assertEqual([m["name"] for m in waiting], ["sam"])
+        change = lambda status: self.call("members", {"id": sam["member_id"], "status": status}, owner)[0]
+        self.assertEqual(change("approved"), 200)
+        self.assertEqual(self.call("channels", token=sam["token"])[0], 200)
+        self.assertEqual(change("declined"), 404)
+        self.assertEqual(change("revoked"), 200)
+        self.assertEqual(self.call("channels", token=sam["token"])[0], 403)
+        self.assertEqual(self.call("members", {"id": self.call("me", token=owner)[1]["member_id"],
+                                               "status": "revoked"}, owner)[0], 400)
+
+    def test_members_cannot_act_as_the_owner(self):
+        token = self.member("Sam")["token"]
+        self.assertEqual(self.call("invites", {}, token)[0], 403)
+        self.assertEqual(self.call("members", token=token)[0], 403)
+        self.assertEqual(self.call("members", {"id": "x", "status": "approved"}, token)[0], 403)
+        self.assertFalse(self.call("me", token=token)[1]["admin"])
+
+    def test_becoming_the_owner_replaces_the_old_token(self):
+        old = self.member("Akhil")["token"]
+        new = self.store.own("akhil")
+        self.assertEqual(self.call("me", token=old)[0], 401)
+        self.assertEqual(self.call("me", token=new)[1]["name"], "akhil")
+
+    def test_the_owner_cannot_take_a_friends_name_but_can_rename(self):
+        first = self.store.own("akhil")
+        self.call("messages", {"channel": "general", "text": "hi"}, first)
+        bob = self.member("Bob")["token"]
+        self.assertIsNone(self.store.own("bob"))
+        self.assertEqual(self.call("me", token=bob)[1]["name"], "bob")
+        second = self.store.own("flower")
+        self.assertEqual(self.call("me", token=first)[0], 401)
+        self.assertTrue(self.call("me", token=second)[1]["admin"])
+        self.assertEqual(self.call("messages?channel=general", token=second)[1]["messages"][0]["author"], "flower")
+
+    def test_strangers_cannot_send_large_requests(self):
+        self.assertEqual(self.call("join", {"code": "x" * 5000, "name": "eve"})[0], 413)
+
+    def test_an_older_database_is_upgraded(self):
+        path = os.path.join(self.directory.name, "old")
+        os.makedirs(path)
+        with fs._Connection(os.path.join(path, "flower.db")) as db:
+            db.execute("CREATE TABLE members(id TEXT PRIMARY KEY, name TEXT, token TEXT UNIQUE, status TEXT, created REAL)")
+            db.execute("INSERT INTO members VALUES('a', 'sam', ?, 'approved', 1)", (fs.digest("t"),))
+        self.assertEqual(fs.Store(path).member("t"), ("a", "sam", "approved", 0))
+
     def test_approving_by_username(self):
         data = self.member("Sam", approve=False)
         self.assertTrue(self.store.set_status("@Sam", "approved"))

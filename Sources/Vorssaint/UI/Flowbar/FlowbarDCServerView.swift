@@ -12,8 +12,10 @@ struct FlowbarDCServerView: View {
     @State private var composing = false
     @State private var recipient = ""
     @State private var recipientMissing = false
-    @State private var address = ""
-    @State private var inviteCode = ""
+    @ObservedObject private var host = FlowbarServerHost.shared
+    @State private var inviteText = ""
+    @State private var managing = false
+    @State private var copiedInvite = false
     @State private var username = ""
     @FocusState private var recipientFocused: Bool
 
@@ -83,9 +85,9 @@ struct FlowbarDCServerView: View {
             VStack(alignment: .leading, spacing: 8) {
                 switch store.membership {
                 case "pending":
-                    Text("Waiting for the developer")
+                    Text("Almost in")
                         .font(.system(size: 13, weight: .semibold))
-                    Text("You can message people once the developer approves you.")
+                    Text("The owner has to let you in. This page opens by itself when they do.")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                     Button("Check again") { store.refreshTeam() }
@@ -95,27 +97,143 @@ struct FlowbarDCServerView: View {
                         .font(.system(size: 13, weight: .semibold))
                     Button("Forget this server") { store.leaveServer() }
                 default:
-                    Text("Sign in to a private server")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text("Ask the developer for the address and a one-time invite code, then pick a username.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    TextField("https://server address", text: $address).flowerField()
-                    SecureField("Invite code", text: $inviteCode).flowerField()
-                    TextField("@username", text: $username).flowerField()
-                    Button("Request access") {
-                        // The code is kept, since a taken username leaves it usable.
-                        store.join(address: address, code: inviteCode, name: username)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(address.isEmpty || inviteCode.isEmpty || username.isEmpty)
+                    joinCard
+                    ownServerCard
                 }
                 notice
             }
             .padding(FlowerStyle.pad)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .onChange(of: store.membership) { _, _ in inviteCode = "" }
+        .onChange(of: store.membership) { _, _ in inviteText = "" }
+    }
+
+    private var joinCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("I have an invite")
+                .font(.system(size: 14, weight: .semibold))
+            TextField("Paste the invite link", text: $inviteText).flowerField()
+            TextField("Pick a username", text: $username).flowerField()
+            Button("Join") { store.join(invite: inviteText, name: username) }
+                .buttonStyle(.borderedProminent)
+                .disabled(inviteText.isEmpty || username.isEmpty || store.isJoining)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .flowerCard()
+    }
+
+    private var ownServerCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Start my own private server")
+                .font(.system(size: 14, weight: .semibold))
+            Text("It runs on this Mac while Flower is open. You decide who gets in.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                TextField("Pick a username", text: $username).flowerField()
+                Button("Start") { store.startOwnServer(name: username) }
+                    .disabled(username.isEmpty || store.isJoining)
+            }
+            if store.isJoining { ProgressView().controlSize(.small) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .flowerCard()
+    }
+
+    // MARK: - Letting people in
+
+    /// Shown to the owner above the conversations.
+    @ViewBuilder
+    private var ownerTools: some View {
+        if store.isOwner {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(store.people.filter { $0.status == "pending" }) { person in
+                    HStack(spacing: 6) {
+                        Text(verbatim: "@\(person.name) wants to join")
+                            .font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        Button("Decline") { store.setStatus("declined", of: person) }
+                        Button("Let in") { store.setStatus("approved", of: person) }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .controlSize(.small)
+                    .flowerCard(selected: true, padding: 9)
+                }
+
+                HStack(spacing: 6) {
+                    Button { invite() } label: {
+                        Label(copiedInvite ? "Invite copied" : "Invite someone",
+                              systemImage: copiedInvite ? "checkmark" : "person.badge.plus")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(host.publicAddress == nil)
+                    Button(managing ? "Hide members" : "Members") { managing.toggle() }
+                    Spacer()
+                }
+                .controlSize(.small)
+
+                if copiedInvite {
+                    Text("Paste it in a text to one friend. It works once, for 24 hours. When they use it, you let them in here.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                if managing { memberList }
+            }
+            .padding(.horizontal, FlowerStyle.pad)
+        }
+        // Also shown before the server has answered, when it may be the reason.
+        if host.isEnabled { hostProblem.padding(.horizontal, FlowerStyle.pad) }
+    }
+
+    private var memberList: some View {
+        VStack(spacing: 4) {
+            ForEach(store.people.filter { $0.status != "pending" }) { person in
+                HStack {
+                    Text(verbatim: "@\(person.name)")
+                        .font(.system(size: 12))
+                    Text(person.admin ? "owner" : (person.status == "revoked" ? "removed" : ""))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if !person.admin {
+                        if person.status == "revoked" {
+                            Button("Let back in") { store.setStatus("approved", of: person) }
+                        } else {
+                            Button("Remove") { store.setStatus("revoked", of: person) }
+                        }
+                    }
+                }
+                .controlSize(.small)
+            }
+        }
+        .flowerCard(padding: 9)
+    }
+
+    @ViewBuilder
+    private var hostProblem: some View {
+        if let problem = host.problem {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(problem)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+                HStack(spacing: 6) {
+                    if let link = host.setupLink { Link("Allow Funnel", destination: link) }
+                    Button("Try again") { host.startIfEnabled() }
+                        .controlSize(.small)
+                }
+                .font(.system(size: 11))
+            }
+        }
+    }
+
+    private func invite() {
+        store.makeInvite { message in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(message, forType: .string)
+            FlowerHaptics.step()
+            copiedInvite = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { copiedInvite = false }
+        }
     }
 
     @ViewBuilder
@@ -151,6 +269,8 @@ struct FlowbarDCServerView: View {
             }
             .padding(.horizontal, FlowerStyle.pad)
 
+            if store.mode == .team { ownerTools }
+
             TextField(store.mode == .team ? "Search or @username" : "Search", text: $search)
                 .flowerField()
                 .onSubmit { if store.startChat(with: search) { search = "" } }
@@ -176,7 +296,7 @@ struct FlowbarDCServerView: View {
                         .font(.system(size: 11, weight: .medium))
                     Spacer()
                     Menu("Account") {
-                        Button("Sign out and forget this server", role: .destructive) { store.leaveServer() }
+                        Button(store.isOwner || host.isEnabled ? "Stop my server and sign out" : "Sign out and forget this server", role: .destructive) { store.leaveServer() }
                     }
                     .menuStyle(.borderlessButton)
                     .font(.system(size: 11))
