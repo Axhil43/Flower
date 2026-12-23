@@ -58,11 +58,17 @@ final class FlowbarScreenAnnotator {
         let pointer = NSEvent.mouseLocation
         let index = NSScreen.screens.firstIndex(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? 0
         let wasVisible = FlowbarSideDockController.shared.isVisible
+        let panics = FlowbarSideDockController.shared.panicCount
         if wasVisible { FlowbarSideDockController.shared.hide() }
         FlowbarMiniBot.shared.setHidden(true)
         FlowbarDimmingController.shared.suspend()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard panics == FlowbarSideDockController.shared.panicCount else {
+                self?.capturing = false
+                FlowbarDimmingController.shared.resume()
+                return
+            }
             self?.captureAndPresent(screenIndex: index)
         }
     }

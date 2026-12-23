@@ -35,7 +35,8 @@ from urllib.parse import parse_qs, urlparse
 
 MAX_BODY = 6 * 1024 * 1024
 MAX_TEXT = 20_000
-ROLES = {"You", "Claude", "GPT", "Gemini", "R&D", "Flower AI", "My AI"}
+ROLES = {"You", "Claude", "GPT", "Gemini", "R&D", "Flower AI", "My AI", "Groq"}
+USERNAME = re.compile(r"^[a-z0-9_.]{2,20}$")
 CHANNEL = re.compile(r"^[a-z0-9-]{1,40}$")
 DEFAULT_CHANNELS = [
     ("general", "Main discussion for everyone"),
@@ -68,6 +69,7 @@ class Store:
                 CREATE TABLE IF NOT EXISTS messages(
                     seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, channel TEXT,
                     author TEXT, role TEXT, text TEXT, attachment TEXT, ts REAL);
+                CREATE INDEX IF NOT EXISTS by_channel ON messages(channel, seq);
                 """
             )
             db.executemany("INSERT OR IGNORE INTO channels VALUES(?, ?)", DEFAULT_CHANNELS)
@@ -82,13 +84,19 @@ class Store:
         return code
 
     def join(self, code, name):
+        """The new member's ID and token, None for a bad code, "" for a taken name."""
         with self.open() as db:
-            # Deleting first makes a code usable exactly once, even under a race.
-            used = db.execute(
-                "DELETE FROM invites WHERE code = ? AND expires > ?", (digest(code), time.time())
-            )
-            if used.rowcount != 1:
+            # Held from here on, so neither a code nor a name can be used twice.
+            db.execute("BEGIN IMMEDIATE")
+            valid = db.execute(
+                "SELECT 1 FROM invites WHERE code = ? AND expires > ?", (digest(code), time.time())
+            ).fetchone()
+            if not valid:
                 return None
+            # Names of removed members stay taken, so nobody can pose as them.
+            if db.execute("SELECT 1 FROM members WHERE lower(name) = ?", (name,)).fetchone():
+                return ""
+            db.execute("DELETE FROM invites WHERE code = ?", (digest(code),))
             member, token = uuid.uuid4().hex[:8], secrets.token_urlsafe(32)
             db.execute(
                 "INSERT INTO members VALUES(?, ?, ?, 'pending', ?)",
@@ -249,13 +257,15 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(429, "Too many attempts. Try again later.")
         data = self.body()
         code = text_field(data, "code", 100)
-        name = " ".join(text_field(data, "name", 40).split())
-        if not name or not name.isprintable():
-            raise Refused(400, "Enter a name")
+        name = text_field(data, "name", 40).strip().lstrip("@").lower()
+        if not USERNAME.match(name):
+            raise Refused(400, "Use 2 to 20 letters, numbers, dots or underscores as your username")
         joined = self.server.store.join(code, name)
         if joined is None:
             self.deny(403, "That invite code is not valid")
-        self.reply(201, {"member_id": joined[0], "token": joined[1], "status": "pending"})
+        if not joined:
+            raise Refused(409, "That username is taken. Your code still works with another one.")
+        self.reply(201, {"name": name, "member_id": joined[0], "token": joined[1], "status": "pending"})
 
     def get_v1_me(self, query):
         member = self.authorize(approved=False)
@@ -269,7 +279,16 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT '@' || id, name FROM members WHERE status = 'approved' AND id != ? ORDER BY created",
                 (member[0],),
             ).fetchall()
-        self.reply(200, {"channels": [{"name": n, "topic": t} for n, t in rows + people]})
+            channels = []
+            for name, topic in rows + people:
+                room = "dm:%s:%s" % tuple(sorted((member[0], name[1:]))) if name.startswith("@") else name
+                last = db.execute(
+                    "SELECT author, substr(text, 1, 120), ts FROM messages WHERE channel = ? "
+                    "ORDER BY seq DESC LIMIT 1", (room,),
+                ).fetchone()
+                channels.append({"name": name, "topic": topic, **dict(zip(
+                    ("last_author", "last_text", "last_ts"), last or (None, None, None)))})
+        self.reply(200, {"channels": channels})
 
     def post_v1_channels(self, query):
         self.authorize()

@@ -48,6 +48,7 @@ enum FlowbarShortcut: UInt32, CaseIterable {
     case darker
     case clearDimming
     case lock
+    case panic
 
     var keyCode: Int {
         switch self {
@@ -59,12 +60,13 @@ enum FlowbarShortcut: UInt32, CaseIterable {
         case .darker: return kVK_ANSI_Minus
         case .clearDimming: return kVK_ANSI_0
         case .lock: return kVK_ANSI_L
+        case .panic: return kVK_ANSI_Grave
         }
     }
 
     var modifiers: UInt32 {
         switch self {
-        case .toggle, .annotate: return UInt32(optionKey | cmdKey)
+        case .toggle, .annotate, .panic: return UInt32(optionKey | cmdKey)
         default: return UInt32(controlKey | optionKey | cmdKey)
         }
     }
@@ -79,6 +81,7 @@ enum FlowbarShortcut: UInt32, CaseIterable {
         case .darker: return "⌃⌥⌘-"
         case .clearDimming: return "⌃⌥⌘0"
         case .lock: return "⌃⌥⌘L"
+        case .panic: return "⌥⌘`"
         }
     }
 
@@ -91,7 +94,8 @@ enum FlowbarShortcut: UInt32, CaseIterable {
         case .brighter: return "Display brightness up"
         case .darker: return "Display brightness down"
         case .clearDimming: return "Turn off all dimming"
-        case .lock: return "Lock the chat server"
+        case .lock: return "Lock your messages"
+        case .panic: return "Panic: hide Flower and lock messages"
         }
     }
 }
@@ -122,6 +126,8 @@ final class FlowbarSideDockController: ObservableObject {
     /// The pointer has to leave the edge before hovering can open the panel again.
     private var edgeArmed = true
     private var started = false
+    /// Lets a capture that is under way notice a panic and show nothing.
+    private(set) var panicCount = 0
 
     private init() {}
 
@@ -180,6 +186,8 @@ final class FlowbarSideDockController: ObservableObject {
             panel.animator().alphaValue = 1
         }
         if takeFocus { panel.makeKey() }
+        FlowbarMiniBot.shared.setHidden(false)
+        FlowbarAIService.shared.warmUp()
         FlowbarDCServerStore.shared.panelDidShow()
     }
 
@@ -199,6 +207,26 @@ final class FlowbarSideDockController: ObservableObject {
             if self?.isVisible == false { panel.orderOut(nil) }
         })
         FlowbarDCServerStore.shared.panelDidHide()
+    }
+
+    /// Takes everything of Flower's off the screen at once, without animation.
+    /// The bot comes back the next time the panel is opened.
+    func panic() {
+        panicCount += 1
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        isVisible = false
+        edgeArmed = false
+        hideTimer?.invalidate()
+        hideTimer = nil
+        dockPanel?.orderOut(nil)
+        FlowbarMiniBot.shared.closePopup()
+        FlowbarMiniBot.shared.setHidden(true)
+        FlowbarVoice.shared.stop()
+        FlowbarTutorEngine.shared.clear()
+        FlowbarScreenAnnotator.shared.close()
+        if FlowbarScreenLight.shared.isOn { FlowbarScreenLight.shared.toggle() }
+        FlowbarDCServerStore.shared.lock()
     }
 
     private func ensurePanel() {
@@ -258,7 +286,7 @@ final class FlowbarSideDockController: ObservableObject {
             FlowbarScreenAnnotator.shared.beginCaptureAndAnnotate()
         case .lock:
             FlowbarDCServerStore.shared.lock()
-            report("Chat server locked")
+            report("Messages locked")
         case .mode(let mode):
             settings.screenDimming = mode.dim
             settings.warmTint = mode.warm
@@ -266,6 +294,12 @@ final class FlowbarSideDockController: ObservableObject {
                 FlowbarAIService.shared.activeTutor = tutor
             }
             report("\(mode.label) mode")
+        case .record:
+            hide()
+            FlowbarMiniBot.shared.closePopup()
+            ScreenRecorderService.shared.toggle()
+        case .panic:
+            panic()
         case .light:
             FlowbarScreenLight.shared.toggle()
             report(FlowbarScreenLight.shared.isOn ? "Screen light on" : "Screen light off")
@@ -428,6 +462,7 @@ final class FlowbarSideDockController: ObservableObject {
         case .darker: run(.brightness(.down))
         case .clearDimming: run(.clearDimming)
         case .lock: run(.lock)
+        case .panic: panic()
         }
     }
 }

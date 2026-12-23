@@ -19,13 +19,22 @@ struct FlowbarSettingsView: View {
                     apiField("Claude", .claude, key: $settings.claudeAPIKey, model: $settings.claudeModel)
                     apiField("GPT", .gpt, key: $settings.openAIAPIKey, model: $settings.openAIModel)
                     apiField("Gemini", .gemini, key: $settings.geminiAPIKey, model: $settings.geminiModel)
+                    apiField("Groq", .groq, key: $settings.groqAPIKey, model: $settings.groqModel)
+                    HStack(spacing: 10) {
+                        Text("Get a key:")
+                        keyLink("Gemini", "https://aistudio.google.com/apikey")
+                        keyLink("Groq", "https://console.groq.com/keys")
+                        keyLink("Claude", "https://platform.claude.com/settings/keys")
+                        keyLink("GPT", "https://platform.openai.com/api-keys")
+                    }
+                    Toggle("Fast answers: short, with less thinking", isOn: $settings.fastAnswers)
                     if let error = ai.modelListError {
                         caption(error)
                     }
                     caption("Keys are kept in your keychain and sent only to their own provider.")
                 }
 
-                section("Flower AI (free, on this Mac)") {
+                section("Flower AI with Ollama (free, on this Mac)") {
                     Toggle("Use a local model", isOn: $settings.localEnabled)
                     HStack(spacing: 6) {
                         TextField("Model name", text: $settings.localModel).flowerField()
@@ -52,7 +61,7 @@ struct FlowbarSettingsView: View {
                 }
 
                 section("Teach your AI") {
-                    caption("Press the graduation cap under an answer from Flower AI or My AI to correct it. The last 6 corrections go along with every question. Export them all to fine-tune a model.")
+                    caption("Press the graduation cap under an answer to correct it. Each tutor gets its last 4 corrections along with every question. Export saves the ones from Flower AI and My AI for training a model.")
                     ForEach(training.examples) { example in
                         HStack {
                             Text(verbatim: example.question)
@@ -62,9 +71,9 @@ struct FlowbarSettingsView: View {
                             FlowerIconButton(symbol: "trash", help: "Forget this example") { training.remove(example.id) }
                         }
                     }
-                    Button("Export \(training.examples.count) examples…") { training.export() }
+                    Button("Export \(training.exportable.count) examples…") { training.export() }
                         .controlSize(.small)
-                        .disabled(training.examples.isEmpty)
+                        .disabled(training.exportable.isEmpty)
                 }
 
                 section("Side panel") {
@@ -145,6 +154,11 @@ struct FlowbarSettingsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .flowerCard()
+    }
+
+    @ViewBuilder
+    private func keyLink(_ name: String, _ address: String) -> some View {
+        if let url = URL(string: address) { Link(name, destination: url) }
     }
 
     private func label(_ text: String) -> some View {

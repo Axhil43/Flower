@@ -11,6 +11,7 @@ struct FlowerComposer: View {
 
     @ObservedObject private var ai = FlowbarAIService.shared
     @ObservedObject private var voice = FlowbarVoice.shared
+    @ObservedObject private var settings = FlowbarSettings.shared
     @FocusState private var focused: Bool
 
     private var isEmpty: Bool { draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -45,6 +46,11 @@ struct FlowerComposer: View {
                 FlowerIconButton(symbol: "camera.viewfinder", help: "Mark up the screen and attach it (⌥⌘A)") {
                     FlowbarSideDockController.shared.run(.annotate)
                 }
+                if ai.activeProvider.canSearchWeb {
+                    FlowerIconButton(symbol: "globe",
+                                     help: settings.webSearch ? "Web search is on" : "Search the web for answers",
+                                     active: settings.webSearch) { settings.webSearch.toggle() }
+                }
                 FlowerModelMenu()
                 Spacer(minLength: 4)
                 FlowerIconButton(symbol: voice.isListening ? "waveform" : "mic",
@@ -54,17 +60,17 @@ struct FlowerComposer: View {
                     let typed = isEmpty ? "" : draft + " "
                     voice.toggle { draft = typed + $0 }
                 }
-                Button(action: submit) {
-                    Image(systemName: "arrow.up")
+                Button { ai.isBusy ? ai.stop() : submit() } label: {
+                    Image(systemName: ai.isBusy ? "stop.fill" : "arrow.up")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(isEmpty || ai.isBusy ? Color.secondary : Color.white)
+                        .foregroundStyle(isEmpty && !ai.isBusy ? Color.secondary : Color.white)
                         .frame(width: 28, height: 28)
-                        .background(isEmpty || ai.isBusy ? FlowerStyle.fill : FlowerStyle.accent, in: Circle())
+                        .background(isEmpty && !ai.isBusy ? FlowerStyle.fill : FlowerStyle.accent, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .disabled(isEmpty || ai.isBusy)
-                .help("Send")
-                .accessibilityLabel("Send")
+                .disabled(isEmpty && !ai.isBusy)
+                .help(ai.isBusy ? "Stop" : "Send")
+                .accessibilityLabel(ai.isBusy ? "Stop" : "Send")
             }
 
             if let problem = voice.problem {
@@ -96,7 +102,7 @@ struct FlowerModelMenu: View {
     @ObservedObject private var ai = FlowbarAIService.shared
     @ObservedObject private var settings = FlowbarSettings.shared
 
-    private static let order: [FlowbarAIProvider] = [.local, .custom, .claude, .gpt, .gemini, .group]
+    private static let order: [FlowbarAIProvider] = [.gemini, .claude, .gpt, .groq, .local, .custom, .group]
 
     var body: some View {
         Menu {
@@ -175,13 +181,13 @@ struct FlowerMessageRow: View {
                 NSPasteboard.general.setString(message.text, forType: .string)
                 copied = true
             }
-            FlowerIconButton(symbol: "paperplane", help: "Post to the private chat") {
+            FlowerIconButton(symbol: "paperplane", help: "Send to your messages") {
                 let channel: String
                 switch message.provider {
                 case .claude: channel = "claude-lab"
                 case .gpt: channel = "gpt-lab"
                 case .gemini: channel = "gemini-lab"
-                case .local, .custom, .group: channel = "research-and-dev"
+                case .groq, .local, .custom, .group: channel = "research-and-dev"
                 }
                 FlowbarDCServerStore.shared.post(
                     channelId: channel, author: message.senderName,
@@ -189,7 +195,7 @@ struct FlowerMessageRow: View {
                 )
                 FlowbarSideDockController.shared.show(tab: .server)
             }
-            if message.provider.isOwn, let teach {
+            if let teach {
                 FlowerIconButton(symbol: "graduationcap", help: "Correct this answer and teach it") { teach(message) }
             }
         }
@@ -296,10 +302,10 @@ struct FlowerMessageList: View {
                     ForEach(messages) { message in
                         FlowerMessageRow(message: message, compact: compact, teach: teach).id(message.id)
                     }
-                    if ai.isBusy {
+                    if let status = ai.statusLine {
                         HStack(spacing: 8) {
                             FlowerBotFace(size: 24, mood: .thinking)
-                            Text(ai.statusLine ?? "Thinking…")
+                            Text(status)
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -310,16 +316,19 @@ struct FlowerMessageList: View {
             }
             .onAppear { scroll(proxy) }
             .onChange(of: messages.count) { _, _ in scroll(proxy) }
-            .onChange(of: ai.isBusy) { _, _ in scroll(proxy) }
+            .onChange(of: messages.last?.text) { _, _ in
+                // Follow an answer while it is being written.
+                if ai.isBusy, let last = messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
+            }
         }
     }
 
     private func scroll(_ proxy: ScrollViewProxy) {
         withAnimation(.easeOut(duration: 0.2)) {
-            if ai.isBusy {
+            if ai.statusLine != nil {
                 proxy.scrollTo("status", anchor: .bottom)
             } else if let last = messages.last {
-                proxy.scrollTo(last.id, anchor: .top)
+                proxy.scrollTo(last.id, anchor: .bottom)
             }
         }
     }

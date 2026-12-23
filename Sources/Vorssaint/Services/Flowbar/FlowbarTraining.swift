@@ -9,16 +9,26 @@ struct FlowbarTrainingExample: Identifiable, Codable, Equatable {
     var id = UUID()
     var question: String
     var answer: String
+    /// The tutor it was taught to. Nil counts for all of them.
+    var tutor: String?
+    /// The model whose answer was corrected.
+    var provider: String?
+
+    /// Corrections of a company's model stay out of training files, because
+    /// those companies limit training other models on their output.
+    var isExportable: Bool {
+        provider.flatMap(FlowbarAIProvider.init(rawValue:))?.isOwn ?? true
+    }
 }
 
-/// Examples for the user's own models. The newest ones go along with every
-/// question straight away, and all of them can be exported to fine-tune with.
+/// Corrections the user has taught. The newest ones for a tutor go along with
+/// every question to it, whichever model answers.
 final class FlowbarTraining: ObservableObject {
     static let shared = FlowbarTraining()
 
     private static let key = "flowbar2.trainingExamples"
     /// Small models lose the question when too much comes before it.
-    private static let sentWithQuestions = 6
+    private static let sentWithQuestions = 4
 
     @Published private(set) var examples: [FlowbarTrainingExample] {
         didSet {
@@ -33,15 +43,19 @@ final class FlowbarTraining: ObservableObject {
         examples = (try? JSONDecoder().decode([FlowbarTrainingExample].self, from: data)) ?? []
     }
 
-    var recent: [FlowbarTrainingExample] { Array(examples.suffix(Self.sentWithQuestions)) }
+    var exportable: [FlowbarTrainingExample] { examples.filter(\.isExportable) }
 
-    func add(question: String, answer: String) {
+    func recent(for tutor: String) -> [FlowbarTrainingExample] {
+        Array(examples.filter { $0.tutor == nil || $0.tutor == tutor }.suffix(Self.sentWithQuestions))
+    }
+
+    func add(question: String, answer: String, tutor: String?, provider: String?) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let answer = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !answer.isEmpty else { return }
         // A corrected answer replaces the earlier one.
-        examples = examples.filter { $0.question != question }
-            + [FlowbarTrainingExample(question: question, answer: answer)]
+        examples = examples.filter { $0.question != question || $0.tutor != tutor }
+            + [FlowbarTrainingExample(question: question, answer: answer, tutor: tutor, provider: provider)]
     }
 
     func remove(_ id: UUID) {
@@ -50,7 +64,7 @@ final class FlowbarTraining: ObservableObject {
 
     /// One chat per line, the layout common fine-tuning tools read.
     func export() {
-        let lines: [String] = examples.compactMap { example in
+        let lines: [String] = exportable.compactMap { example in
             let row: [String: Any] = ["messages": [
                 ["role": "user", "content": example.question],
                 ["role": "assistant", "content": example.answer]

@@ -8,6 +8,7 @@ struct FlowbarAIChatView: View {
     @ObservedObject private var ai = FlowbarAIService.shared
     @ObservedObject private var settings = FlowbarSettings.shared
     @ObservedObject private var dock = FlowbarSideDockController.shared
+    @ObservedObject private var history = FlowbarChatHistory.shared
     @State private var draft = ""
     /// The answer being corrected, if any.
     @State private var lesson: FlowbarTrainingExample?
@@ -68,6 +69,25 @@ struct FlowbarAIChatView: View {
                     .font(.system(size: 11))
             }
             Spacer()
+            Menu {
+                ForEach(history.chats) { chat in
+                    Button("\(chat.title) (\(chat.provider.displayName))") { ai.open(chat) }
+                }
+                if history.chats.isEmpty {
+                    Text("No earlier chats")
+                } else {
+                    Divider()
+                    Button("Delete all chats", role: .destructive) { ai.deleteAllChats() }
+                }
+            } label: {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Earlier chats")
+            .accessibilityLabel("Earlier chats")
             FlowerIconButton(symbol: "square.and.pencil", help: "New chat") {
                 ai.clear(provider: ai.activeProvider)
             }
@@ -148,12 +168,13 @@ struct FlowbarAIChatView: View {
     private func beginTeaching(_ message: FlowbarChatMessage) {
         guard let index = messages.firstIndex(where: { $0.id == message.id }),
               let question = messages[..<index].last(where: { $0.role == "user" }) else { return }
-        lesson = FlowbarTrainingExample(question: question.text, answer: message.text)
+        lesson = FlowbarTrainingExample(question: question.text, answer: message.text,
+                                        tutor: message.agentName, provider: message.provider.rawValue)
     }
 
     private var lessonEditor: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Teach a better answer")
+            Text("Teach \(lesson?.tutor ?? "Flower") a better answer")
                 .font(.system(size: 12, weight: .semibold))
             Text(verbatim: lesson?.question ?? "")
                 .font(.system(size: 11))
@@ -168,7 +189,10 @@ struct FlowbarAIChatView: View {
                 Spacer()
                 Button("Cancel") { lesson = nil }
                 Button("Teach") {
-                    if let lesson { FlowbarTraining.shared.add(question: lesson.question, answer: lesson.answer) }
+                    if let lesson {
+                        FlowbarTraining.shared.add(question: lesson.question, answer: lesson.answer,
+                                                   tutor: lesson.tutor, provider: lesson.provider)
+                    }
                     lesson = nil
                     FlowerHaptics.step()
                 }

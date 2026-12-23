@@ -66,6 +66,7 @@ final class FlowbarMiniBot {
         placePopup()
         popup?.orderFrontRegardless()
         popup?.makeKey()
+        FlowbarAIService.shared.warmUp()
     }
 
     func closePopup() {

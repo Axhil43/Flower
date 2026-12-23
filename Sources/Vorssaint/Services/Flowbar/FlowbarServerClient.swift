@@ -23,6 +23,10 @@ struct FlowbarServerClient {
     struct Channel: Decodable {
         let name: String
         let topic: String
+        // Missing on a server that has not been updated.
+        let last_author: String?
+        let last_text: String?
+        let last_ts: Double?
     }
 
     struct Message: Decodable {

@@ -31,15 +31,15 @@ On the computer that hosts it (yours, as the developer):
     python3 Server/flower_server.py approve ID
     python3 Server/flower_server.py revoke ID
 
-On the same Mac, the app's Team server address is `http://127.0.0.1:8787`.
+On the same Mac, the address to enter under Messages, People is `http://127.0.0.1:8787`.
 Other people need an `https://` address: put the server behind an HTTPS proxy or
 tunnel, or start it with `--host 0.0.0.0 --cert cert.pem --key key.pem` using a
 certificate their Macs trust.
 
 ## What the lock covers
 
-- Notes under "This Mac" are encrypted on disk; the key is in your keychain.
-- Opening the Team tab needs Touch ID or the Mac password. It locks on sleep,
+- Notes under "My notes" are encrypted on disk; the key is in your keychain.
+- Opening the Messages tab needs Touch ID or the Mac password. It locks on sleep,
   screen lock, ⌃⌥⌘L, or five minutes after the panel closes.
 - The team server answers only approved members. Its database is not encrypted,
   so whoever controls the host computer can read it.
@@ -56,14 +56,28 @@ The screen tutor is an original implementation inspired by the idea behind [Clic
 
 ## Your own AI
 
-- **Teach it**: press the graduation cap under an answer from Flower AI or My AI, correct the answer and press Teach. The last 6 corrections are sent along with every question.
-- **Train it**: Settings, Teach your AI, Export saves every correction as a `.jsonl` file for a fine-tuning tool.
+- **Teach it**: press the graduation cap under an answer from any AI, correct it and press Teach. Each tutor gets its last 4 corrections along with every question.
+- **Train it**: Settings, Teach your AI, Export saves the corrections of Flower AI and My AI as a `.jsonl` file for a fine-tuning tool.
 - **Attach it**: import the trained model into Ollama with `ollama create` and enter its name under Flower AI, or enter the address of an OpenAI-compatible server under My AI.
 
-Only your own models can be taught this way. Check each provider's terms before training a model on answers from Claude, GPT or Gemini.
+Check each provider's terms before training a model on answers from Claude, GPT or Gemini.
 
 ## Tools, notch tiles and direct messages
 
 - **Tools tab**: calculator, unit converter, world clock and a screen light for video calls. Commands: `/calc`, `/convert`, `/clock`, `/light`.
 - **Notch gallery**: Flower's AI, tools and app shortcuts come after the built-in sections. App shortcuts open the app or its website; they do not read your accounts.
 - **Direct messages**: every approved member of a team server appears as `@name`. Only the two of you can read those messages in the app, but whoever runs the server can read its database. Update `flower_server.py` on the server first.
+
+## Messages
+
+- Everyone picks a unique `@username` when they join. Press the pencil, type `@username` and start chatting; `#name` makes a channel for everyone.
+- **Panic**: ⌥⌘` hides everything of Flower's at once and locks your messages. Press ⌥⌘S to come back.
+- Update `flower_server.py` on the server before using usernames and previews.
+
+## Speed, Groq and recording
+
+- Answers appear while they are being written. **Fast answers** in Settings keeps them short and asks the model to think less.
+- **Groq** runs open models very fast. Get a key at console.groq.com and paste it in Settings. Its usual models cannot read screenshots.
+- **Web search** (the globe) works with Claude, GPT and Gemini. It is slower and may use up limits sooner.
+- **Record**: the round button at the top of the panel, `/record`, or the notch tile. It uses the app's own screen recorder.
+- Earlier AI chats are saved on this Mac, unencrypted and without screenshots. The clock button opens or deletes them.

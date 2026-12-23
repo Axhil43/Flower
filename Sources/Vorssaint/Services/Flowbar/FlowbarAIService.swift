@@ -15,6 +15,7 @@ final class FlowbarAIService: ObservableObject {
         .claude: [],
         .gpt: [],
         .gemini: [],
+        .groq: [],
         .local: [],
         .custom: []
     ]
@@ -36,14 +37,18 @@ final class FlowbarAIService: ObservableObject {
         return URLSession(configuration: cfg)
     }()
 
+    /// Quick, and part of Google's free plan. Also the stand-in when another
+    /// Gemini model is overloaded.
+    static let quickGeminiModel = "gemini-3.5-flash-lite"
+
     private static let providerKey = "flowbar2.activeProvider"
 
     private init() {
         let saved = UserDefaults.standard.string(forKey: Self.providerKey).flatMap(FlowbarAIProvider.init(rawValue:))
         let settings = FlowbarSettings.shared
         activeProvider = saved
-            ?? [FlowbarAIProvider.local, .custom, .claude, .gpt, .gemini].first { settings.hasKey(for: $0) }
-            ?? .local
+            ?? [FlowbarAIProvider.gemini, .groq, .local, .custom, .claude, .gpt].first { settings.hasKey(for: $0) }
+            ?? .gemini
     }
 
     /// Runs a typed command, or sends the text to the chosen model. Empties
@@ -57,15 +62,11 @@ final class FlowbarAIService: ObservableObject {
             return
         }
         let target = activeProvider
-        Task { await send(prompt: text, to: target) }
+        running = Task { await send(prompt: text, to: target) }
     }
 
     func messages(for provider: FlowbarAIProvider) -> [FlowbarChatMessage] {
         messagesByProvider[provider] ?? []
-    }
-
-    func clear(provider: FlowbarAIProvider) {
-        messagesByProvider[provider] = []
     }
 
     func attachScreenshot(pngData: Data) {
@@ -83,151 +84,185 @@ final class FlowbarAIService: ObservableObject {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isBusy else { return }
 
-        let imageBase64 = pendingAttachmentBase64PNG
+        let image = pendingAttachmentBase64PNG
         let tutor = activeTutor
+        let settings = FlowbarSettings.shared
         clearAttachment()
 
-        let userMessage = FlowbarChatMessage(
-            role: "user",
-            senderName: "You",
-            provider: provider,
-            text: trimmed,
-            attachmentBase64PNG: imageBase64,
-            agentName: tutor.name
-        )
         // Taken before the new message is appended, so it is not sent twice.
         let past = messages(for: provider)
-        append(userMessage, to: provider)
+        append(FlowbarChatMessage(role: "user", senderName: "You", provider: provider, text: trimmed,
+                                  attachmentBase64PNG: image, agentName: tutor.name), to: provider)
+
+        let asked = provider == .group
+            ? [FlowbarAIProvider.claude, .gpt, .gemini, .groq, .local, .custom].filter { settings.hasKey(for: $0) }
+            : [provider].filter { settings.hasKey(for: $0) }
+        guard !asked.isEmpty else {
+            append(FlowbarChatMessage(
+                role: "system", senderName: provider.displayName, provider: provider,
+                text: provider == .group
+                    ? "No AI is set up yet. Open Settings to connect one."
+                    : "\(provider.displayName) is not set up yet. Open Settings to connect it."
+            ), to: provider)
+            return
+        }
 
         isBusy = true
+        runningProvider = provider
+        statusLine = "Thinking…"
+        let conversation = conversationID(for: provider)
         defer {
             isBusy = false
+            runningProvider = nil
             statusLine = nil
+            if chatIDs[provider] == conversation {
+                FlowbarChatHistory.shared.save(id: conversation, provider: provider, messages: messages(for: provider))
+            }
         }
 
+        let taught = FlowbarTraining.shared.recent(for: tutor.name).flatMap {
+            [Turn(role: "user", text: $0.question), Turn(role: "assistant", text: $0.answer)]
+        }
+        var answers: [(FlowbarAIProvider, String)] = []
+        await withTaskGroup(of: (FlowbarAIProvider, String?).self) { group in
+            for model in asked {
+                let history = taught + Self.history(from: past, for: model)
+                group.addTask {
+                    let reply = await self.answer(from: model, in: provider, conversation: conversation,
+                                                  prompt: trimmed, tutor: tutor, image: image, history: history)
+                    return (model, reply)
+                }
+            }
+            for await (model, reply) in group {
+                if let reply { answers.append((model, reply)) }
+            }
+        }
+
+        guard provider == .group, settings.groupDebateSynthesis, answers.count >= 2, !Task.isCancelled else { return }
+        statusLine = "Comparing the answers…"
+        let digest = answers.map { "### \($0.0.displayName)\n\($0.1)" }.joined(separator: "\n\n")
+        let summary = """
+        Question: \(trimmed)
+
+        Answers from several AI models:
+        \(digest)
+
+        Say where they agree, where they disagree, and give the single strongest answer. Be brief.
+        """
+        guard let synthesis = try? await query(answers[0].0, prompt: summary,
+                                               system: "You compare answers from several AI models fairly.",
+                                               image: nil, history: []),
+              chatIDs[provider] == conversation else { return }
+        append(FlowbarChatMessage(role: "assistant", senderName: "Summary", provider: .group, text: synthesis), to: .group)
+    }
+
+    /// Asks one model and shows its answer in `feed` as it arrives.
+    @MainActor
+    private func answer(from model: FlowbarAIProvider, in feed: FlowbarAIProvider, conversation: UUID, prompt: String,
+                        tutor: FlowbarTutorAgent, image: String?, history: [Turn]) async -> String? {
         let settings = FlowbarSettings.shared
-        let systemPrompt = tutor.systemPrompt
-
-        if provider == .group {
-            let enabled: [FlowbarAIProvider] = [.claude, .gpt, .gemini, .local, .custom].filter { settings.hasKey(for: $0) }
-            if enabled.isEmpty {
-                append(FlowbarChatMessage(
-                    role: "system",
-                    senderName: "R&D Coordinator",
-                    provider: .group,
-                    text: "No AI is set up yet. Add one or more in Settings and they will all answer here together."
-                ), to: .group)
-                return
+        let id = UUID()
+        let show: TextHandler = { [weak self] text in
+            // A new chat may have replaced this one in the meantime.
+            guard let self, self.chatIDs[feed] == conversation else { return }
+            if feed != .group { self.statusLine = nil }
+            var list = self.messagesByProvider[feed] ?? []
+            if let index = list.firstIndex(where: { $0.id == id }) {
+                list[index].text = text
+            } else {
+                list.append(FlowbarChatMessage(id: id, role: "assistant", senderName: model.displayName,
+                                               provider: model, text: text, agentName: tutor.name))
             }
-
-            statusLine = "Querying \(enabled.map(\.shortName).joined(separator: ", ")) in parallel..."
-            var roundOneResults: [(FlowbarAIProvider, String)] = []
-
-            await withTaskGroup(of: (FlowbarAIProvider, Result<String, Error>).self) { group in
-                for model in enabled {
-                    group.addTask { [weak self] in
-                        guard let self else { return (model, .failure(FlowbarAIError.cancelled)) }
-                        do {
-                            let reply = try await self.querySingle(
-                                provider: model,
-                                prompt: trimmed,
-                                systemPrompt: systemPrompt,
-                                imageBase64PNG: imageBase64,
-                                history: Self.history(from: past, for: model)
-                            )
-                            return (model, .success(reply))
-                        } catch {
-                            return (model, .failure(error))
-                        }
-                    }
-                }
-
-                for await (model, result) in group {
-                    switch result {
-                    case .success(let reply):
-                        roundOneResults.append((model, reply))
-                        append(FlowbarChatMessage(
-                            role: "assistant",
-                            senderName: model.displayName,
-                            provider: model,
-                            text: reply,
-                            agentName: tutor.name
-                        ), to: .group)
-                    case .failure(let error):
-                        append(FlowbarChatMessage(
-                            role: "system",
-                            senderName: model.displayName,
-                            provider: model,
-                            text: "Error: \(error.localizedDescription)"
-                        ), to: .group)
-                    }
-                }
-            }
-
-            if settings.groupDebateSynthesis && roundOneResults.count >= 2,
-               let synthesizer = roundOneResults.first?.0 {
-                statusLine = "Synthesizing group consensus via \(synthesizer.shortName)..."
-                let digest = roundOneResults.map { "### \($0.0.displayName)\n\($0.1)" }.joined(separator: "\n\n")
-                let synthesisPrompt = """
-                User question: \(trimmed)
-
-                Here are the independent responses from the R&D group:
-                \(digest)
-
-                Write a concise **Group Consensus & Best Next Action** section that highlights where the models agree, where they disagree, and the single strongest answer.
-                """
-                if let synthesis = try? await querySingle(
-                    provider: synthesizer,
-                    prompt: synthesisPrompt,
-                    systemPrompt: "You are the neutral R&D Group Moderator synthesizing multiple AI models into one clear takeaway.",
-                    imageBase64PNG: nil,
-                    history: []
-                ) {
-                    append(FlowbarChatMessage(
-                        role: "assistant",
-                        senderName: "R&D Synthesis",
-                        provider: .group,
-                        text: synthesis,
-                        agentName: "Moderator"
-                    ), to: .group)
-                }
-            }
-        } else {
-            guard settings.hasKey(for: provider) else {
-                append(FlowbarChatMessage(
-                    role: "system",
-                    senderName: provider.displayName,
-                    provider: provider,
-                    text: "\(provider.displayName) is not set up yet. Open Settings to connect it."
-                ), to: provider)
-                return
-            }
-
-            statusLine = "Asking \(provider.displayName)..."
-            do {
-                let reply = try await querySingle(
-                    provider: provider,
-                    prompt: trimmed,
-                    systemPrompt: systemPrompt,
-                    imageBase64PNG: imageBase64,
-                    history: Self.history(from: past, for: provider)
-                )
-                append(FlowbarChatMessage(
-                    role: "assistant",
-                    senderName: provider.displayName,
-                    provider: provider,
-                    text: reply,
-                    agentName: tutor.name
-                ), to: provider)
-            } catch {
-                append(FlowbarChatMessage(
-                    role: "system",
-                    senderName: provider.displayName,
-                    provider: provider,
-                    text: "Error: \(error.localizedDescription)"
-                ), to: provider)
-            }
+            self.messagesByProvider[feed] = list
         }
+        var system = tutor.systemPrompt
+        if settings.fastAnswers { system += " Keep it short: a few sentences unless more is asked for." }
+        do {
+            let reply: String
+            do {
+                reply = try await query(model, prompt: prompt, system: system, image: image, history: history,
+                                        fast: settings.fastAnswers, search: settings.webSearch, onText: show)
+            } catch FlowbarAIError.httpError(_, let code, _) where model == .gemini
+                        && [429, 500, 503].contains(code) && settings.geminiModel != Self.quickGeminiModel {
+                statusLine = "That Gemini model is busy or over its limit. Trying \(Self.quickGeminiModel)…"
+                reply = try await query(model, prompt: prompt, system: system, image: image, history: history,
+                                        fast: settings.fastAnswers, search: false,
+                                        geminiModel: Self.quickGeminiModel, onText: show)
+            }
+            show(reply)
+            return reply
+        } catch {
+            // Pressing Stop is not an error; what has arrived stays.
+            guard !Task.isCancelled, chatIDs[feed] == conversation else { return nil }
+            append(FlowbarChatMessage(role: "system", senderName: model.displayName, provider: model,
+                                      text: error.localizedDescription), to: feed)
+            return nil
+        }
+    }
+
+    // MARK: - Conversations
+
+    private var chatIDs: [FlowbarAIProvider: UUID] = [:]
+    private var running: Task<Void, Never>?
+    private var runningProvider: FlowbarAIProvider?
+
+    private func conversationID(for provider: FlowbarAIProvider) -> UUID {
+        if let id = chatIDs[provider] { return id }
+        let id = UUID()
+        chatIDs[provider] = id
+        return id
+    }
+
+    func stop() {
+        running?.cancel()
+    }
+
+    /// Files what there is, for when a chat is left before its answer is done.
+    private func keep(_ provider: FlowbarAIProvider) {
+        guard let id = chatIDs[provider], runningProvider == provider else { return }
+        FlowbarChatHistory.shared.save(id: id, provider: provider, messages: messages(for: provider))
+    }
+
+    /// Starts over with one model. The old conversation stays in the history.
+    func clear(provider: FlowbarAIProvider) {
+        if runningProvider == provider { stop() }
+        keep(provider)
+        chatIDs[provider] = nil
+        messagesByProvider[provider] = []
+    }
+
+    func open(_ chat: FlowbarSavedChat) {
+        if chatIDs[chat.provider] == chat.id {
+            activeProvider = chat.provider
+            return
+        }
+        if runningProvider == chat.provider { stop() }
+        keep(chat.provider)
+        chatIDs[chat.provider] = chat.id
+        messagesByProvider[chat.provider] = chat.messages
+        activeProvider = chat.provider
+    }
+
+    /// Forgets every chat, including the ones on screen.
+    func deleteAllChats() {
+        stop()
+        chatIDs = [:]
+        for provider in FlowbarAIProvider.allCases { messagesByProvider[provider] = [] }
+        FlowbarChatHistory.shared.removeAll()
+    }
+
+    /// Loads the local model before it is needed, so its first answer does
+    /// not wait for that.
+    func warmUp() {
+        let settings = FlowbarSettings.shared
+        guard activeProvider == .local, settings.localEnabled, !isBusy,
+              let url = URL(string: "\(Self.localServer)/api/generate") else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = try? JSONSerialization.data(
+            withJSONObject: ["model": settings.localModel, "keep_alive": "30m"]
+        )
+        session.dataTask(with: request).resume()
     }
 
     private func append(_ message: FlowbarChatMessage, to provider: FlowbarAIProvider) {
@@ -254,141 +289,13 @@ final class FlowbarAIService: ObservableObject {
         let text: String
     }
 
-    private func querySingle(
-        provider: FlowbarAIProvider,
-        prompt: String,
-        systemPrompt: String,
-        imageBase64PNG: String?,
-        history: [Turn]
-    ) async throws -> String {
-        let settings = FlowbarSettings.shared
-        var messages: [[String: Any]] = history.map { ["role": $0.role, "content": $0.text] }
+    // MARK: - Asking a model
 
-        switch provider {
-        case .claude:
-            var content: [[String: Any]] = []
-            if let imageBase64PNG {
-                content.append([
-                    "type": "image",
-                    "source": ["type": "base64", "media_type": "image/png", "data": imageBase64PNG]
-                ])
-            }
-            content.append(["type": "text", "text": prompt])
-            messages.append(["role": "user", "content": content])
-            let json = try await postJSON(
-                "https://api.anthropic.com/v1/messages",
-                headers: try headers(for: provider),
-                body: ["model": settings.claudeModel, "max_tokens": 4096, "system": systemPrompt, "messages": messages],
-                provider: "Claude"
-            )
-            guard let blocks = json["content"] as? [[String: Any]] else {
-                throw FlowbarAIError.badResponse("Claude returned an unexpected reply.")
-            }
-            return joined(blocks.compactMap { $0["text"] as? String })
-
-        case .gpt:
-            var content: [[String: Any]] = [["type": "input_text", "text": prompt]]
-            if let imageBase64PNG {
-                content.append(["type": "input_image", "image_url": "data:image/png;base64,\(imageBase64PNG)"])
-            }
-            messages.append(["role": "user", "content": content])
-            let json = try await postJSON(
-                "https://api.openai.com/v1/responses",
-                headers: try headers(for: provider),
-                body: ["model": settings.openAIModel, "instructions": systemPrompt, "input": messages, "store": false],
-                provider: "GPT"
-            )
-            guard let output = json["output"] as? [[String: Any]] else {
-                throw FlowbarAIError.badResponse("OpenAI returned an unexpected reply.")
-            }
-            let parts = output.flatMap { $0["content"] as? [[String: Any]] ?? [] }
-            return joined(parts.compactMap { $0["text"] as? String })
-
-        case .gemini:
-            var contents: [[String: Any]] = history.map {
-                ["role": $0.role == "assistant" ? "model" : "user", "parts": [["text": $0.text]]]
-            }
-            var parts: [[String: Any]] = [["text": prompt]]
-            if let imageBase64PNG {
-                parts.append(["inline_data": ["mime_type": "image/png", "data": imageBase64PNG]])
-            }
-            contents.append(["role": "user", "parts": parts])
-            let model = settings.geminiModel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
-            let json = try await postJSON(
-                "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent",
-                headers: try headers(for: provider),
-                body: ["systemInstruction": ["parts": [["text": systemPrompt]]], "contents": contents],
-                provider: "Gemini"
-            )
-            guard let candidates = json["candidates"] as? [[String: Any]],
-                  let content = candidates.first?["content"] as? [String: Any],
-                  let replyParts = content["parts"] as? [[String: Any]] else {
-                throw FlowbarAIError.badResponse("Gemini returned an unexpected reply.")
-            }
-            return joined(replyParts.compactMap { $0["text"] as? String })
-
-        case .local:
-            var turns: [[String: Any]] = [["role": "system", "content": systemPrompt]]
-            turns.append(contentsOf: Self.taughtTurns())
-            turns.append(contentsOf: messages)
-            var turn: [String: Any] = ["role": "user", "content": prompt]
-            if let imageBase64PNG { turn["images"] = [imageBase64PNG] }
-            turns.append(turn)
-            let json = try await postJSON(
-                "\(Self.localServer)/api/chat",
-                headers: [:],
-                body: ["model": settings.localModel, "messages": turns, "stream": false],
-                provider: "Flower AI"
-            )
-            guard let message = json["message"] as? [String: Any],
-                  let text = message["content"] as? String else {
-                throw FlowbarAIError.badResponse("Flower AI returned an unexpected reply.")
-            }
-            return joined([text])
-
-        case .custom:
-            guard let base = FlowbarServerClient.url(from: settings.customURL) else {
-                throw FlowbarAIError.badResponse("The address of My AI has to start with https://.")
-            }
-            var turns: [[String: Any]] = [["role": "system", "content": systemPrompt]]
-            turns.append(contentsOf: Self.taughtTurns())
-            turns.append(contentsOf: messages)
-            if let imageBase64PNG {
-                let parts: [[String: Any]] = [
-                    ["type": "text", "text": prompt],
-                    ["type": "image_url", "image_url": ["url": "data:image/png;base64,\(imageBase64PNG)"]]
-                ]
-                turns.append(["role": "user", "content": parts])
-            } else {
-                turns.append(["role": "user", "content": prompt])
-            }
-            let json = try await postJSON(
-                base.appendingPathComponent("chat/completions").absoluteString,
-                headers: try headers(for: provider),
-                body: ["model": settings.customModel, "messages": turns],
-                provider: "My AI"
-            )
-            guard let choices = json["choices"] as? [[String: Any]],
-                  let message = choices.first?["message"] as? [String: Any],
-                  let text = message["content"] as? String else {
-                throw FlowbarAIError.badResponse("My AI returned an unexpected reply.")
-            }
-            return joined([text])
-
-        case .group:
-            throw FlowbarAIError.invalidProvider
-        }
-    }
-
-    /// What the user has taught, shown to their own models as earlier turns.
-    private static func taughtTurns() -> [[String: Any]] {
-        FlowbarTraining.shared.recent.flatMap { example -> [[String: Any]] in
-            [["role": "user", "content": example.question], ["role": "assistant", "content": example.answer]]
-        }
-    }
+    private typealias TextHandler = @MainActor (String) -> Void
 
     /// Ollama listens only on this Mac, so nothing sent here leaves it.
     private static let localServer = "http://127.0.0.1:11434"
+    private static let groqServer = "https://api.groq.com/openai/v1"
 
     /// One question outside the chat feed, used by the screen tutor.
     func ask(
@@ -397,18 +304,207 @@ final class FlowbarAIService: ObservableObject {
         system: String,
         imageBase64PNG: String?
     ) async throws -> String {
-        try await querySingle(
-            provider: provider,
-            prompt: prompt,
-            systemPrompt: system,
-            imageBase64PNG: imageBase64PNG,
-            history: []
-        )
+        try await query(provider, prompt: prompt, system: system, image: imageBase64PNG, history: [],
+                        fast: FlowbarSettings.shared.fastAnswers)
     }
 
-    private func joined(_ texts: [String]) -> String {
-        let text = texts.joined(separator: "\n")
+    /// Sends a question and returns the whole answer. `onText` gets everything
+    /// received so far, several times a second.
+    private func query(
+        _ provider: FlowbarAIProvider,
+        prompt: String,
+        system: String,
+        image: String?,
+        history: [Turn],
+        fast: Bool = false,
+        search: Bool = false,
+        geminiModel: String? = nil,
+        onText: TextHandler? = nil
+    ) async throws -> String {
+        let settings = FlowbarSettings.shared
+        let auth = try headers(for: provider)
+        var messages: [[String: Any]] = history.map { ["role": $0.role, "content": $0.text] }
+
+        switch provider {
+        case .claude:
+            var content: [[String: Any]] = []
+            if let image {
+                content.append([
+                    "type": "image",
+                    "source": ["type": "base64", "media_type": "image/png", "data": image]
+                ])
+            }
+            content.append(["type": "text", "text": prompt])
+            messages.append(["role": "user", "content": content])
+            var body: [String: Any] = ["model": settings.claudeModel, "max_tokens": 4096, "system": system,
+                                       "messages": messages, "stream": true]
+            if search {
+                body["tools"] = [["type": "web_search_20250305", "name": "web_search", "max_uses": 3] as [String: Any]]
+            }
+            return try await stream("https://api.anthropic.com/v1/messages", headers: auth, body: body,
+                                    provider: "Claude", onText: onText) { event in
+                (event["delta"] as? [String: Any])?["text"] as? String
+            }
+
+        case .gpt:
+            var content: [[String: Any]] = [["type": "input_text", "text": prompt]]
+            if let image {
+                content.append(["type": "input_image", "image_url": "data:image/png;base64,\(image)"])
+            }
+            messages.append(["role": "user", "content": content])
+            var body: [String: Any] = ["model": settings.openAIModel, "instructions": system, "input": messages,
+                                       "store": false, "stream": true]
+            if search { body["tools"] = [["type": "web_search"]] }
+            return try await stream("https://api.openai.com/v1/responses", headers: auth, body: body,
+                                    optional: fast ? ["reasoning": ["effort": "low"]] : [:],
+                                    provider: "GPT", onText: onText) { event in
+                event["type"] as? String == "response.output_text.delta" ? event["delta"] as? String : nil
+            }
+
+        case .gemini:
+            var contents: [[String: Any]] = history.map {
+                ["role": $0.role == "assistant" ? "model" : "user", "parts": [["text": $0.text]]]
+            }
+            var parts: [[String: Any]] = [["text": prompt]]
+            if let image {
+                parts.append(["inline_data": ["mime_type": "image/png", "data": image]])
+            }
+            contents.append(["role": "user", "parts": parts])
+            var body: [String: Any] = ["systemInstruction": ["parts": [["text": system]]], "contents": contents]
+            if search { body["tools"] = [["google_search": [String: Any]()]] }
+            let model = (geminiModel ?? settings.geminiModel)
+                .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+            var links: [String] = []
+            let answer = try await stream(
+                "https://generativelanguage.googleapis.com/v1beta/models/\(model):streamGenerateContent?alt=sse",
+                headers: auth, body: body,
+                optional: fast ? ["generationConfig": ["thinkingConfig": ["thinkingLevel": "low"]]] : [:],
+                provider: "Gemini", onText: onText
+            ) { event in
+                guard let candidate = (event["candidates"] as? [[String: Any]])?.first else { return nil }
+                let grounding = candidate["groundingMetadata"] as? [String: Any]
+                for chunk in grounding?["groundingChunks"] as? [[String: Any]] ?? [] {
+                    guard let web = chunk["web"] as? [String: Any], let uri = web["uri"] as? String else { continue }
+                    let link = "[\(web["title"] as? String ?? "Source")](\(uri))"
+                    if !links.contains(link) { links.append(link) }
+                }
+                let replyParts = (candidate["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
+                return replyParts.filter { $0["thought"] as? Bool != true }
+                    .compactMap { $0["text"] as? String }.joined()
+            }
+            return links.isEmpty ? answer : answer + "\n\nSources: " + links.prefix(5).joined(separator: " · ")
+
+        case .local:
+            var turn: [String: Any] = ["role": "user", "content": prompt]
+            if let image { turn["images"] = [image] }
+            let first: [String: Any] = ["role": "system", "content": system]
+            return try await stream(
+                "\(Self.localServer)/api/chat", headers: auth,
+                body: ["model": settings.localModel, "stream": true, "keep_alive": "30m",
+                       "messages": [first] + messages + [turn]],
+                provider: "Flower AI", onText: onText
+            ) { event in
+                (event["message"] as? [String: Any])?["content"] as? String
+            }
+
+        case .groq, .custom:
+            let address: String
+            if provider == .groq {
+                address = Self.groqServer
+            } else if let base = FlowbarServerClient.url(from: settings.customURL) {
+                address = base.absoluteString
+            } else {
+                throw FlowbarAIError.badResponse("The address of My AI has to start with https://.")
+            }
+            var content: Any = prompt
+            if let image {
+                content = [
+                    ["type": "text", "text": prompt],
+                    ["type": "image_url", "image_url": ["url": "data:image/png;base64,\(image)"]]
+                ] as [[String: Any]]
+            }
+            let first: [String: Any] = ["role": "system", "content": system]
+            let turn: [String: Any] = ["role": "user", "content": content]
+            return try await stream(
+                address + "/chat/completions", headers: auth,
+                body: ["model": provider == .groq ? settings.groqModel : settings.customModel, "stream": true,
+                       "messages": [first] + messages + [turn]],
+                optional: fast && provider == .groq ? ["reasoning_effort": "low"] : [:],
+                provider: provider.displayName, onText: onText
+            ) { event in
+                let choice = (event["choices"] as? [[String: Any]])?.first
+                let part = (choice?["delta"] ?? choice?["message"]) as? [String: Any]
+                return part?["content"] as? String
+            }
+
+        case .group:
+            throw FlowbarAIError.invalidProvider
+        }
+    }
+
+    /// Posts a request and puts the answer together from its events. `optional`
+    /// holds settings that not every model knows; a model that refuses them is
+    /// asked again without.
+    private func stream(
+        _ address: String,
+        headers: [String: String],
+        body: [String: Any],
+        optional: [String: Any] = [:],
+        provider: String,
+        onText: TextHandler?,
+        piece: ([String: Any]) -> String?
+    ) async throws -> String {
+        guard let url = URL(string: address) else {
+            throw FlowbarAIError.badResponse("The \(provider) model name is not valid.")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+
+        let full = body.merging(optional) { current, _ in current }
+        request.httpBody = try JSONSerialization.data(withJSONObject: full)
+        var (bytes, response) = try await session.bytes(for: request)
+        if !optional.isEmpty, (response as? HTTPURLResponse)?.statusCode == 400 {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            (bytes, response) = try await session.bytes(for: request)
+        }
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            var detail = ""
+            for try await line in bytes.lines {
+                detail += line
+                if detail.count > 4000 { break }
+            }
+            throw FlowbarAIError.httpError(provider: provider, code: http.statusCode, detail: Self.reason(in: detail))
+        }
+
+        var text = ""
+        var shown = Date.distantPast
+        for try await line in bytes.lines {
+            // Server-sent events start with "data:"; Ollama sends bare JSON.
+            let payload = line.hasPrefix("data:") ? String(line.dropFirst(5)) : line
+            guard let event = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else { continue }
+            let type = event["type"] as? String
+            if type == "error" || type == "response.failed" || (event["error"].map { !($0 is NSNull) } ?? false) {
+                throw FlowbarAIError.badResponse("\(provider): \(Self.reason(in: payload))")
+            }
+            guard let part = piece(event), !part.isEmpty else { continue }
+            text += part
+            if let onText, Date().timeIntervalSince(shown) > 0.05 {
+                shown = Date()
+                await onText(text)
+            }
+        }
+        try Task.checkCancellation()
         return text.isEmpty ? "(Empty response)" : text
+    }
+
+    /// The readable part of an error reply.
+    private static func reason(in body: String) -> String {
+        let object = try? JSONSerialization.jsonObject(with: Data(body.utf8))
+        let top = (object as? [String: Any]) ?? (object as? [[String: Any]])?.first
+        let message = (top?["error"] as? [String: Any])?["message"] as? String ?? top?["error"] as? String
+        return String((message ?? body).prefix(300))
     }
 
     private func headers(for provider: FlowbarAIProvider) throws -> [String: String] {
@@ -418,6 +514,7 @@ final class FlowbarAIService: ObservableObject {
         case .claude: raw = settings.claudeAPIKey
         case .gpt: raw = settings.openAIAPIKey
         case .gemini: raw = settings.geminiAPIKey
+        case .groq: raw = settings.groqAPIKey
         case .local: return [:]
         case .custom:
             // Some self-hosted models need no key.
@@ -429,27 +526,10 @@ final class FlowbarAIService: ObservableObject {
         guard !key.isEmpty else { throw FlowbarAIError.missingAPIKey(provider.displayName) }
         switch provider {
         case .claude: return ["x-api-key": key, "anthropic-version": "2023-06-01"]
-        case .gpt: return ["authorization": "Bearer \(key)"]
+        case .gpt, .groq: return ["authorization": "Bearer \(key)"]
         // A header keeps the key out of URLs and logs.
         default: return ["x-goog-api-key": key]
         }
-    }
-
-    private func postJSON(
-        _ address: String,
-        headers: [String: String],
-        body: [String: Any],
-        provider: String
-    ) async throws -> [String: Any] {
-        guard let url = URL(string: address) else {
-            throw FlowbarAIError.badResponse("The \(provider) model name is not valid.")
-        }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "content-type")
-        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        return try await json(for: request, provider: provider)
     }
 
     private func json(for request: URLRequest, provider: String) async throws -> [String: Any] {
@@ -473,6 +553,7 @@ final class FlowbarAIService: ObservableObject {
         case .claude: address = "https://api.anthropic.com/v1/models?limit=100"
         case .gpt: address = "https://api.openai.com/v1/models"
         case .gemini: address = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200"
+        case .groq: address = "\(Self.groqServer)/models"
         case .local: address = "\(Self.localServer)/api/tags"
         case .custom:
             guard let base = FlowbarServerClient.url(from: FlowbarSettings.shared.customURL) else {
@@ -533,7 +614,14 @@ enum FlowbarAIError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingAPIKey(let name): return "Missing \(name) API key."
-        case .httpError(let provider, let code, let detail): return "\(provider) HTTP \(code): \(detail)"
+        case .httpError(let provider, let code, let detail):
+            switch code {
+            case 401, 403: return "\(provider) did not accept the API key. Check it in Settings. (\(detail))"
+            case 404: return "\(provider) does not have that model. Press Load models in Settings and pick another."
+            case 429: return "\(provider) says you reached its limit. Wait a minute, or pick another model. (\(detail))"
+            case 500, 502, 503, 529: return "\(provider) is overloaded right now. Try again shortly, or pick another model."
+            default: return "\(provider) answered with error \(code): \(detail)"
+            }
         case .badResponse(let msg): return msg
         case .invalidProvider: return "Invalid model provider."
         case .cancelled: return "Request cancelled."

@@ -7,6 +7,7 @@ struct FlowbarSideDockView: View {
     @ObservedObject private var dock = FlowbarSideDockController.shared
     @ObservedObject private var settings = FlowbarSettings.shared
     @ObservedObject private var brightness = BrightnessService.shared
+    @ObservedObject private var recorder = ScreenRecorderService.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var showingMoreDisplay = false
 
@@ -58,6 +59,11 @@ struct FlowbarSideDockView: View {
             Spacer()
             FlowerIconButton(symbol: "pencil.and.outline", help: "Annotate the screen (⌥⌘A)") {
                 dock.run(.annotate)
+            }
+            FlowerIconButton(symbol: recorder.isRecording ? "stop.circle.fill" : "record.circle",
+                             help: recorder.isRecording ? "Stop recording" : "Record the screen",
+                             active: recorder.isRecording) {
+                dock.run(.record)
             }
             FlowerIconButton(
                 symbol: dock.activeEdge == .left ? "sidebar.right" : "sidebar.left",

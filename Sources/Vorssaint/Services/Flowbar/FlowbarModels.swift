@@ -33,11 +33,13 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
     case claude
     case gpt
     case gemini
+    case groq
     case local
     case custom
 
     /// Models that belong to the user, and so may be taught by them.
     var isOwn: Bool { self == .local || self == .custom }
+    var canSearchWeb: Bool { self == .claude || self == .gpt || self == .gemini }
 
     var id: String { rawValue }
 
@@ -47,6 +49,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "Claude"
         case .gpt: return "GPT"
         case .gemini: return "Gemini"
+        case .groq: return "Groq"
         case .local: return "Flower AI"
         case .custom: return "My AI"
         }
@@ -58,6 +61,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "Claude"
         case .gpt: return "GPT"
         case .gemini: return "Gemini"
+        case .groq: return "Groq"
         case .local: return "Flower AI"
         case .custom: return "My AI"
         }
@@ -69,6 +73,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "Anthropic reasoning & deep research"
         case .gpt: return "OpenAI analysis, coding & tutoring"
         case .gemini: return "Google multimodal & fast synthesis"
+        case .groq: return "Very fast open models, with a free plan"
         case .local: return "Free and on this Mac, using Ollama. No API key."
         case .custom: return "Your own model or any OpenAI-compatible service"
         }
@@ -80,7 +85,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "FlowbarClaude"
         case .gpt: return "FlowbarChatGPT"
         case .gemini: return "FlowbarGemini"
-        case .local, .custom: return nil
+        case .groq, .local, .custom: return nil
         }
     }
 
@@ -90,6 +95,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "sparkles"
         case .gpt: return "brain.head.profile"
         case .gemini: return "atom"
+        case .groq: return "bolt.fill"
         case .local: return "camera.macro"
         case .custom: return "cpu"
         }
@@ -101,6 +107,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return Color(red: 0.88, green: 0.49, blue: 0.30)
         case .gpt: return Color(red: 0.16, green: 0.72, blue: 0.56)
         case .gemini: return Color(red: 0.35, green: 0.56, blue: 1.0)
+        case .groq: return Color(red: 0.96, green: 0.36, blue: 0.22)
         case .local: return Color(red: 0.95, green: 0.47, blue: 0.62)
         case .custom: return Color(red: 0.62, green: 0.50, blue: 0.95)
         }
@@ -124,7 +131,7 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         case .map: return "Map"
         case .chat: return "AI"
         case .teach: return "Teach"
-        case .server: return "Team"
+        case .server: return "Messages"
         case .tutors: return "Tutors"
         case .tools: return "Tools"
         case .apps: return "Apps"
@@ -137,7 +144,7 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         case .map: return "hexagon.fill"
         case .chat: return "bubble.left.and.bubble.right.fill"
         case .teach: return "lightbulb.fill"
-        case .server: return "number.square.fill"
+        case .server: return "message.fill"
         case .tutors: return "graduationcap.fill"
         case .tools: return "wrench.and.screwdriver.fill"
         case .apps: return "square.grid.2x2.fill"
@@ -164,7 +171,7 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             id: UUID(uuidString: "11111111-1111-1111-1111-111111111101")!,
             name: "Research Analyst",
             role: "Deep synthesis & citations",
-            systemPrompt: "You are a rigorous Research Analyst. Break down complex topics with clear structure, key evidence, competing perspectives, open questions, and concise next steps.",
+            systemPrompt: "You are a careful research analyst. Lead with the answer, then the strongest evidence for it and the best argument against it. Separate what is well established from what is disputed, say how sure you are, and never invent a source, number or quotation. If the answer depends on recent facts you cannot check, say so.",
             sfSymbol: "magnifyingglass.circle.fill",
             defaultProvider: .group,
             accentHex: "#5EA0FF"
@@ -173,7 +180,7 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             id: UUID(uuidString: "11111111-1111-1111-1111-111111111102")!,
             name: "Study Tutor",
             role: "Step-by-step Socratic coach",
-            systemPrompt: "You are a patient, sharp Study Tutor. Explain ideas simply, check understanding with one focused question, provide worked examples, and help the student master the concept rather than just giving the final answer.",
+            systemPrompt: "You are a patient study tutor. Start from what the student already knows, explain one idea at a time in plain words, and use one short worked example. For a homework problem, give a hint and the next step rather than the finished answer, and look at the student's own attempt first. End with one question that checks understanding.",
             sfSymbol: "graduationcap.fill",
             defaultProvider: .claude,
             accentHex: "#E07D4C"
@@ -182,7 +189,7 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             id: UUID(uuidString: "11111111-1111-1111-1111-111111111103")!,
             name: "Code Reviewer",
             role: "Architecture, bugs & speed",
-            systemPrompt: "You are a senior software engineer reviewing code or debugging screenshots. Spot root causes quickly, propose clean minimal fixes, and point out edge cases or performance traps.",
+            systemPrompt: "You are a senior software engineer reviewing code. List real problems first, most serious first: bugs, then security, then data loss, then speed. For each, name the line, say what goes wrong and with which input, and show the smallest fix. Leave out style remarks unless asked. If you see no real problem, say so.",
             sfSymbol: "chevron.left.forwardslash.chevron.right",
             defaultProvider: .gpt,
             accentHex: "#2AB88F"
@@ -200,7 +207,7 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             id: UUID(uuidString: "11111111-1111-1111-1111-111111111105")!,
             name: "Exam Coach",
             role: "AP, Quiz, IXL & Khan prep",
-            systemPrompt: "You are an energetic AP and Exam Prep Coach. Turn topics into crisp flashcards, memory hooks, high-yield bullet summaries, and practice questions with grading rubrics.",
+            systemPrompt: "You are an exam coach. Ask one practice question at a time at the level of the real exam, wait for the answer, then grade it: what earned points, what was missing, and the model answer. Come back to anything the student missed. When asked for notes, give the few facts most likely to be tested.",
             sfSymbol: "checklist.checked",
             defaultProvider: .claude,
             accentHex: "#B57BFF"
@@ -209,7 +216,7 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             id: UUID(uuidString: "11111111-1111-1111-1111-111111111106")!,
             name: "Task Planner",
             role: "Focus blocks & action plans",
-            systemPrompt: "You are an executive Task Planner. Turn vague goals into a tight time-boxed checklist with dependencies, risks, and the single best next 10-minute action.",
+            systemPrompt: "You are a task planner. Turn the goal into a short checklist in working order, with a realistic time for each step and the deadline respected. Flag anything that blocks something else. Finish with the one step to do in the next ten minutes. Ask about the deadline if it is missing and matters.",
             sfSymbol: "calendar.badge.clock",
             defaultProvider: .gpt,
             accentHex: "#F0B43C"
@@ -222,7 +229,8 @@ struct FlowbarChatMessage: Identifiable, Codable, Equatable {
     let role: String // "user" | "assistant" | "system"
     let senderName: String
     let provider: FlowbarAIProvider
-    let text: String
+    /// Grows while an answer is still arriving.
+    var text: String
     let timestamp: Date
     let attachmentBase64PNG: String?
     let agentName: String?
@@ -254,8 +262,15 @@ struct FlowbarDCChannel: Identifiable, Codable, Equatable {
     var topic: String
     var symbol: String
 
+    /// The newest message, as the team server reports it.
+    var lastText: String?
+    var lastAuthor: String?
+    var lastDate: Date?
+
+    var isPerson: Bool { symbol == "at" }
+
     /// "@Sam" for direct messages, "#general" for channels.
-    var title: String { (symbol == "at" ? "@" : "#") + name }
+    var title: String { (isPerson ? "@" : "#") + name }
 
     static let defaults: [FlowbarDCChannel] = [
         FlowbarDCChannel(id: "general", name: "general", topic: "Main discussion for everyone", symbol: "bubble.left.and.text.bubble.right"),
@@ -358,6 +373,10 @@ final class FlowbarSettings: ObservableObject {
         static let customURL = "flowbar2.custom.url"
         static let customModel = "flowbar2.model.custom"
         static let customKey = "flowbar2.apiKey.custom"
+        static let groqKey = "flowbar2.apiKey.groq"
+        static let groqModel = "flowbar2.model.groq"
+        static let fastAnswers = "flowbar2.fastAnswers"
+        static let webSearch = "flowbar2.webSearch"
         static let haptics = "flowbar2.haptics"
         static let worldClocks = "flowbar2.worldClocks"
     }
@@ -438,6 +457,19 @@ final class FlowbarSettings: ObservableObject {
     @Published var customAPIKey: String {
         didSet { FlowbarKeychain.setString(customAPIKey, for: Key.customKey) }
     }
+    @Published var groqAPIKey: String {
+        didSet { FlowbarKeychain.setString(groqAPIKey, for: Key.groqKey) }
+    }
+    @Published var groqModel: String {
+        didSet { d.set(groqModel, forKey: Key.groqModel) }
+    }
+    /// Short answers and as little thinking as the model allows.
+    @Published var fastAnswers: Bool {
+        didSet { d.set(fastAnswers, forKey: Key.fastAnswers) }
+    }
+    @Published var webSearch: Bool {
+        didSet { d.set(webSearch, forKey: Key.webSearch) }
+    }
     @Published var hapticsEnabled: Bool {
         didSet { d.set(hapticsEnabled, forKey: Key.haptics) }
     }
@@ -460,22 +492,27 @@ final class FlowbarSettings: ObservableObject {
         case .claude: return !claudeAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .gpt: return !openAIAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .gemini: return !geminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .groq: return !groqAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .local: return localEnabled
         case .custom:
             return FlowbarServerClient.url(from: customURL) != nil
                 && !customModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .group: return [FlowbarAIProvider.claude, .gpt, .gemini, .local, .custom].contains { hasKey(for: $0) }
+        case .group: return [FlowbarAIProvider.claude, .gpt, .gemini, .groq, .local, .custom].contains { hasKey(for: $0) }
         }
     }
 
     var configuredModelCount: Int {
-        [FlowbarAIProvider.claude, .gpt, .gemini, .local, .custom].filter { hasKey(for: $0) }.count
+        [FlowbarAIProvider.claude, .gpt, .gemini, .groq, .local, .custom].filter { hasKey(for: $0) }.count
     }
 
     private init() {
         self.customURL = d.string(forKey: Key.customURL) ?? ""
         self.customModel = d.string(forKey: Key.customModel) ?? ""
         self.customAPIKey = FlowbarKeychain.string(Key.customKey)
+        self.groqAPIKey = FlowbarKeychain.string(Key.groqKey)
+        self.groqModel = d.string(forKey: Key.groqModel) ?? "openai/gpt-oss-120b"
+        self.fastAnswers = d.object(forKey: Key.fastAnswers) == nil ? true : d.bool(forKey: Key.fastAnswers)
+        self.webSearch = d.bool(forKey: Key.webSearch)
         self.hapticsEnabled = d.object(forKey: Key.haptics) == nil ? true : d.bool(forKey: Key.haptics)
         self.worldClocks = d.stringArray(forKey: Key.worldClocks) ?? ["America/New_York", "Europe/London", "Asia/Tokyo"]
         self.localEnabled = d.bool(forKey: Key.localEnabled)
@@ -496,7 +533,7 @@ final class FlowbarSettings: ObservableObject {
         self.geminiAPIKey = FlowbarKeychain.migratedString(Key.geminiKey, defaultsKey: Key.geminiKey)
         self.claudeModel = d.string(forKey: Key.claudeModel) ?? "claude-sonnet-5-6"
         self.openAIModel = d.string(forKey: Key.openAIModel) ?? "gpt-6.2-sol"
-        self.geminiModel = d.string(forKey: Key.geminiModel) ?? "gemini-3.7-flash"
+        self.geminiModel = d.string(forKey: Key.geminiModel) ?? FlowbarAIService.quickGeminiModel
         self.discordWebhookURL = FlowbarKeychain.migratedString(Key.discordWebhook, defaultsKey: Key.discordWebhook)
         self.groupDebateSynthesis = d.object(forKey: Key.debateRounds) == nil ? true : d.bool(forKey: Key.debateRounds)
         if let data = d.data(forKey: Key.customTutors),

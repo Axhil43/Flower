@@ -3,48 +3,58 @@
 
 import SwiftUI
 
+/// Private messages: a list of conversations, then one conversation with
+/// bubbles. Everything is behind the lock.
 struct FlowbarDCServerView: View {
     @ObservedObject private var store = FlowbarDCServerStore.shared
     @ObservedObject private var dock = FlowbarSideDockController.shared
-    @State private var composer = ""
     @State private var search = ""
-    @State private var showingNewChannel = false
-    @State private var newChannelName = ""
-    @State private var newChannelTopic = ""
+    @State private var composing = false
+    @State private var recipient = ""
+    @State private var recipientMissing = false
     @State private var address = ""
     @State private var inviteCode = ""
-    @State private var memberName = ""
+    @State private var username = ""
+    @FocusState private var recipientFocused: Bool
 
     var body: some View {
         Group {
             if !store.isUnlocked {
                 lockScreen
-            } else {
+            } else if store.mode == .team && store.membership != "approved" {
                 VStack(spacing: 8) {
                     modeRow
-                    if store.mode == .team && store.membership != "approved" {
-                        teamAccess
-                    } else {
-                        chat
-                    }
+                    teamAccess
                 }
+            } else if store.isConversationOpen {
+                conversation
+            } else {
+                list
             }
         }
+        .overlay { if composing && store.isUnlocked { newMessage } }
+        .onChange(of: store.isUnlocked) { _, _ in
+            // Nothing typed stays behind the lock screen.
+            search = ""
+            closeNewMessage()
+        }
         .task {
-            // New posts from others arrive while this tab is on screen.
+            // New messages from others arrive while this tab is on screen.
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
                 if dock.isVisible && dock.selectedTab == .server { store.refreshTeam() }
             }
         }
     }
+
+    // MARK: - Lock and access
 
     private var lockScreen: some View {
         VStack(spacing: 10) {
             Image(systemName: "lock.fill")
                 .font(.system(size: 26))
                 .foregroundStyle(FlowerStyle.accent)
-            Text("Chat server locked")
+            Text("Messages are locked")
                 .font(.system(size: 14, weight: .semibold))
             Text("Opens with Touch ID or your Mac password.")
                 .font(.system(size: 11))
@@ -60,7 +70,7 @@ struct FlowbarDCServerView: View {
     private var modeRow: some View {
         HStack(spacing: 6) {
             FlowerSegments(
-                options: [(value: FlowbarServerMode.local, label: "This Mac"), (value: .team, label: "Team server")],
+                options: [(value: FlowbarServerMode.team, label: "People"), (value: .local, label: "My notes")],
                 selection: store.mode
             ) { store.switchMode(to: $0) }
             FlowerIconButton(symbol: "lock", help: "Lock now (⌃⌥⌘L)") { store.lock() }
@@ -75,7 +85,7 @@ struct FlowbarDCServerView: View {
                 case "pending":
                     Text("Waiting for the developer")
                         .font(.system(size: 13, weight: .semibold))
-                    Text("You will see the channels once the developer approves you.")
+                    Text("You can message people once the developer approves you.")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                     Button("Check again") { store.refreshTeam() }
@@ -85,26 +95,27 @@ struct FlowbarDCServerView: View {
                         .font(.system(size: 13, weight: .semibold))
                     Button("Forget this server") { store.leaveServer() }
                 default:
-                    Text("Join a team server")
+                    Text("Sign in to a private server")
                         .font(.system(size: 13, weight: .semibold))
-                    Text("Ask the developer for the address and a one-time invite code.")
+                    Text("Ask the developer for the address and a one-time invite code, then pick a username.")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                     TextField("https://server address", text: $address).flowerField()
                     SecureField("Invite code", text: $inviteCode).flowerField()
-                    TextField("Your name", text: $memberName).flowerField()
+                    TextField("@username", text: $username).flowerField()
                     Button("Request access") {
-                        store.join(address: address, code: inviteCode, name: memberName)
-                        inviteCode = ""
+                        // The code is kept, since a taken username leaves it usable.
+                        store.join(address: address, code: inviteCode, name: username)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(address.isEmpty || inviteCode.isEmpty || memberName.isEmpty)
+                    .disabled(address.isEmpty || inviteCode.isEmpty || username.isEmpty)
                 }
                 notice
             }
             .padding(FlowerStyle.pad)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .onChange(of: store.membership) { _, _ in inviteCode = "" }
     }
 
     @ViewBuilder
@@ -117,76 +128,238 @@ struct FlowbarDCServerView: View {
         }
     }
 
-    private var chat: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 6) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(store.channels) { channel in
-                            let selected = store.selectedChannel.id == channel.id
-                            Button {
-                                store.selectedChannelId = channel.id
-                                store.refreshTeam()
-                            } label: {
-                                Text(verbatim: channel.title)
-                                    .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                                    .foregroundStyle(selected ? Color.primary : Color.secondary)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 5)
-                                    .background(selected ? FlowerStyle.accent.opacity(0.22) : FlowerStyle.fill, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .help(channel.topic)
-                        }
-                    }
-                }
-                FlowerIconButton(symbol: "plus", help: "New channel", active: showingNewChannel) {
-                    showingNewChannel.toggle()
+    // MARK: - Conversations
+
+    private var shownConversations: [FlowbarDCChannel] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !query.isEmpty else { return store.conversations }
+        return store.conversations.filter {
+            $0.title.lowercased().contains(query) || ($0.lastText ?? "").lowercased().contains(query)
+        }
+    }
+
+    private var list: some View {
+        VStack(spacing: 10) {
+            modeRow
+            HStack {
+                Text(store.mode == .team ? "Messages" : "My notes")
+                    .font(.system(size: 20, weight: .bold))
+                Spacer()
+                FlowerIconButton(symbol: "square.and.pencil", help: store.mode == .team ? "New message" : "New notebook") {
+                    composing = true
                 }
             }
             .padding(.horizontal, FlowerStyle.pad)
 
-            if showingNewChannel {
-                HStack(spacing: 6) {
-                    TextField("channel-name", text: $newChannelName).flowerField()
-                    TextField("Topic", text: $newChannelTopic).flowerField()
-                    Button("Add") {
-                        store.addChannel(name: newChannelName, topic: newChannelTopic)
-                        newChannelName = ""
-                        newChannelTopic = ""
-                        showingNewChannel = false
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                }
-                .padding(.horizontal, FlowerStyle.pad)
-            }
-
-            TextField("Search \(store.selectedChannel.title)", text: $search)
+            TextField(store.mode == .team ? "Search or @username" : "Search", text: $search)
                 .flowerField()
+                .onSubmit { if store.startChat(with: search) { search = "" } }
                 .padding(.horizontal, FlowerStyle.pad)
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        let posts = store.messages(in: store.selectedChannel.id, search: search)
-                        if posts.isEmpty {
-                            Text(search.isEmpty ? "No messages yet." : "Nothing matches.")
-                                .font(.system(size: 11))
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(shownConversations) { row($0) }
+                    if shownConversations.isEmpty {
+                        Text("Nothing matches.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 30)
+                    }
+                }
+                .padding(.horizontal, FlowerStyle.pad - 6)
+            }
+
+            notice.padding(.horizontal, FlowerStyle.pad)
+            if store.mode == .team {
+                HStack {
+                    Text(verbatim: "@\(store.myName)")
+                        .font(.system(size: 11, weight: .medium))
+                    Spacer()
+                    Menu("Account") {
+                        Button("Sign out and forget this server", role: .destructive) { store.leaveServer() }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .font(.system(size: 11))
+                    .fixedSize()
+                }
+                .padding(.horizontal, FlowerStyle.pad)
+                .padding(.bottom, 8)
+            }
+        }
+    }
+
+    private func row(_ channel: FlowbarDCChannel) -> some View {
+        Button {
+            FlowerHaptics.tap()
+            store.openConversation(channel.id)
+        } label: {
+            HStack(spacing: 10) {
+                avatar(channel, size: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(verbatim: channel.name)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                        Spacer()
+                        if let date = channel.lastDate {
+                            Text(shortDate(date))
+                                .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, 30)
-                        }
-                        ForEach(posts) { message in
-                            row(message).id(message.id)
                         }
                     }
-                    .padding(.horizontal, FlowerStyle.pad)
+                    Text(verbatim: channel.lastText ?? channel.topic)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                .onChange(of: store.messages.last?.id) { _, last in
-                    if let last { proxy.scrollTo(last, anchor: .bottom) }
+                if store.isUnread(channel) {
+                    Circle()
+                        .fill(FlowerStyle.accent)
+                        .frame(width: 9, height: 9)
+                        .accessibilityLabel("Unread")
                 }
             }
+            .padding(8)
+            .background(store.selectedChannelId == channel.id ? FlowerStyle.fill : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func shortDate(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
+        if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(date: .numeric, time: .omitted)
+    }
+
+    private func avatar(_ channel: FlowbarDCChannel, size: CGFloat) -> some View {
+        Circle()
+            .fill(channel.isPerson ? FlowerStyle.accent.opacity(0.35) : Color.primary.opacity(0.12))
+            .frame(width: size, height: size)
+            .overlay {
+                Text(verbatim: channel.isPerson ? String(channel.name.prefix(1)).uppercased() : "#")
+                    .font(.system(size: size * 0.42, weight: .semibold))
+            }
+            .accessibilityHidden(true)
+    }
+
+    // MARK: - New message
+
+    private var suggestions: [FlowbarDCChannel] {
+        let query = recipient.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+        return Array(store.channels.filter { $0.isPerson && (query.isEmpty || $0.name.lowercased().contains(query)) }.prefix(4))
+    }
+
+    private var newMessage: some View {
+        ZStack {
+            Color.black.opacity(0.45)
+                .onTapGesture { closeNewMessage() }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(store.mode == .team ? "New Message" : "New Notebook")
+                        .font(.system(size: 14, weight: .bold))
+                    Spacer()
+                    Button("Cancel") { closeNewMessage() }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(FlowerStyle.accent)
+                }
+                TextField(store.mode == .team ? "To: @username" : "Name", text: $recipient)
+                    .flowerField()
+                    .focused($recipientFocused)
+                    .onSubmit(startChat)
+
+                if store.mode == .team {
+                    ForEach(suggestions) { person in
+                        Button {
+                            store.openConversation(person.id)
+                            closeNewMessage()
+                        } label: {
+                            HStack(spacing: 8) {
+                                avatar(person, size: 22)
+                                Text(verbatim: person.title)
+                                    .font(.system(size: 12))
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text(recipientMissing ? "No approved member has that name, or a channel cannot use it."
+                         : "Start with # to make a channel for everyone.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(recipientMissing ? Color.orange : Color.secondary)
+                }
+                if recipientMissing && store.mode == .local {
+                    Text("Use letters A to Z or numbers in the name.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                }
+                Button(action: startChat) {
+                    Text(store.mode == .team ? "Start Chat" : "Create")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(recipient.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .padding(16)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(FlowerStyle.stroke, lineWidth: 1))
+            .padding(22)
+        }
+        .onAppear { recipientFocused = true }
+        .onChange(of: recipient) { _, _ in recipientMissing = false }
+    }
+
+    private func startChat() {
+        let name = recipient.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        if store.mode == .local || name.hasPrefix("#") {
+            guard store.addChannel(name: name, topic: "") else {
+                recipientMissing = true
+                return
+            }
+            store.isConversationOpen = true
+            closeNewMessage()
+        } else if store.startChat(with: name) {
+            closeNewMessage()
+        } else {
+            recipientMissing = true
+        }
+    }
+
+    private func closeNewMessage() {
+        composing = false
+        recipient = ""
+        recipientMissing = false
+    }
+
+    // MARK: - One conversation
+
+    private var conversation: some View {
+        let channel = store.selectedChannel
+        let posts = store.messages(in: channel.id)
+        return VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                FlowerIconButton(symbol: "chevron.left", help: "All messages") { store.isConversationOpen = false }
+                avatar(channel, size: 28)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: channel.name)
+                        .font(.system(size: 13, weight: .semibold))
+                    if !channel.isPerson {
+                        Text(verbatim: channel.topic)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+                FlowerIconButton(symbol: "eye.slash", help: "Panic: hide and lock now (⌥⌘`)") { dock.panic() }
+            }
+            .padding(.horizontal, FlowerStyle.pad)
+
+            feed(channel, posts)
 
             notice.padding(.horizontal, FlowerStyle.pad)
             if let error = store.sendError {
@@ -196,81 +369,140 @@ struct FlowbarDCServerView: View {
                     .padding(.horizontal, FlowerStyle.pad)
             }
 
-            HStack(spacing: 6) {
-                TextField("Message \(store.selectedChannel.title)", text: $composer)
-                    .flowerField()
-                    .onSubmit { post() }
-                FlowerIconButton(symbol: "paperplane.fill", help: "Send", active: !composer.isEmpty) { post() }
-            }
-            .padding(.horizontal, FlowerStyle.pad)
-            .padding(.bottom, 10)
-        }
-        .onChange(of: store.unsentText) { _, text in
-            // Give the draft back, unless something new is already being typed.
-            guard let text else { return }
-            if composer.isEmpty { composer = text }
-            store.unsentText = nil
+            messageField
         }
     }
 
-    private func row(_ message: FlowbarDCMessage) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Text(message.author)
-                    .font(.system(size: 11, weight: .semibold))
-                if message.roleTag != "You" {
-                    Text(message.roleTag)
-                        .font(.system(size: 10))
-                        .foregroundStyle(tagColor(for: message.roleTag))
-                }
-                Text(message.timestamp, style: .time)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if store.mode == .local {
-                    FlowerIconButton(symbol: message.isPinned ? "pin.fill" : "pin", help: "Pin",
-                                     active: message.isPinned) {
-                        store.togglePin(messageId: message.id)
+    private func feed(_ channel: FlowbarDCChannel, _ posts: [FlowbarDCMessage]) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    if posts.isEmpty {
+                        Text("No messages yet. Say hello.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 40)
                     }
-                    FlowerIconButton(symbol: "trash", help: "Delete") {
-                        store.delete(messageId: message.id)
+                    ForEach(posts.indices, id: \.self) { index in
+                        entry(posts[index], after: index > 0 ? posts[index - 1] : nil, in: channel)
                     }
+                    Color.clear.frame(height: 1).id("end")
                 }
+                .padding(.horizontal, FlowerStyle.pad)
             }
-            if let encoded = message.attachmentBase64PNG,
-               let data = Data(base64Encoded: encoded),
-               let image = NSImage(data: data) {
-                Image(nsImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxHeight: 140)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+            .onChange(of: posts.count) { _, _ in
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) }
             }
-            // Other people write these, so links are shown as text, not rendered.
-            Text(verbatim: message.text)
-                .font(.system(size: 12))
-                .textSelection(.enabled)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .flowerCard(selected: message.isPinned, padding: 9)
+    }
+
+    /// A message, under the time when there was a pause before it.
+    @ViewBuilder
+    private func entry(_ post: FlowbarDCMessage, after previous: FlowbarDCMessage?, in channel: FlowbarDCChannel) -> some View {
+        if startsNewStretch(post, after: previous) {
+            Text(post.timestamp, format: .dateTime.weekday(.abbreviated).hour().minute())
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.top, 10)
+        }
+        bubble(post, showsAuthor: !channel.isPerson
+               && (previous?.author != post.author || previous?.roleTag != post.roleTag))
+    }
+
+    private func startsNewStretch(_ post: FlowbarDCMessage, after previous: FlowbarDCMessage?) -> Bool {
+        guard let previous else { return true }
+        return post.timestamp.timeIntervalSince(previous.timestamp) > 1800
+    }
+
+    /// Each conversation keeps its own unsent text.
+    private var composer: Binding<String> {
+        let id = store.selectedChannel.id
+        return Binding(get: { store.drafts[id] ?? "" }, set: { store.drafts[id] = $0 })
+    }
+
+    private var messageField: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            TextField("Message", text: composer, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .lineLimit(1...5)
+                .onSubmit(post)
+                .padding(.leading, 8)
+                .padding(.vertical, 5)
+            Button(action: post) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .background(composer.wrappedValue.isEmpty ? Color.secondary.opacity(0.4) : FlowerStyle.accent, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(composer.wrappedValue.isEmpty)
+            .accessibilityLabel("Send")
+        }
+        .padding(5)
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(FlowerStyle.stroke, lineWidth: 1))
+        .padding(.horizontal, FlowerStyle.pad)
+        .padding(.bottom, 10)
+    }
+
+    private func bubble(_ message: FlowbarDCMessage, showsAuthor: Bool) -> some View {
+        let mine = store.isMine(message)
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: 17, bottomLeadingRadius: mine ? 17 : 5,
+            bottomTrailingRadius: mine ? 5 : 17, topTrailingRadius: 17, style: .continuous
+        )
+        return VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
+            if showsAuthor && !mine {
+                Text(verbatim: message.roleTag == "You" ? message.author : "\(message.roleTag), sent by \(message.author)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 10)
+                    .padding(.top, 4)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                if let encoded = message.attachmentBase64PNG,
+                   let data = Data(base64Encoded: encoded),
+                   let image = NSImage(data: data) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 160)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                // Other people write these, so links are shown as text, not rendered.
+                Text(verbatim: message.text)
+                    .font(.system(size: 13))
+                    .foregroundStyle(mine ? Color.white : Color.primary)
+                    .textSelection(.enabled)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(mine ? Color(red: 0.20, green: 0.45, blue: 0.96) : Color.primary.opacity(0.12), in: shape)
+        }
+        .padding(mine ? .leading : .trailing, 54)
+        .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+        .contextMenu {
+            Button("Copy") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(message.text, forType: .string)
+            }
+            if store.mode == .local {
+                Button("Delete", role: .destructive) { store.delete(messageId: message.id) }
+            }
+        }
     }
 
     private func post() {
-        let text = composer
-        composer = ""
+        let text = composer.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        composer.wrappedValue = ""
+        guard !text.isEmpty else { return }
         if let command = FlowbarCommand.parse(text) {
             dock.run(command)
             return
         }
+        FlowerHaptics.tap()
         store.post(text: text)
-    }
-
-    private func tagColor(for tag: String) -> Color {
-        switch tag.lowercased() {
-        case "claude": return FlowbarAIProvider.claude.accentColor
-        case "gpt": return FlowbarAIProvider.gpt.accentColor
-        case "gemini": return FlowbarAIProvider.gemini.accentColor
-        default: return .secondary
-        }
     }
 }

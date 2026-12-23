@@ -29,11 +29,17 @@ final class FlowbarDCServerStore: ObservableObject {
     @Published private(set) var channels: [FlowbarDCChannel] = []
     @Published private(set) var messages: [FlowbarDCMessage] = []
     @Published var selectedChannelId = "research-and-dev"
+    /// False while the list of conversations is showing.
+    @Published var isConversationOpen = false
+    /// This member's username on the team server.
+    @Published private(set) var myName = ""
+    /// When each conversation was last looked at, for the unread dot.
+    @Published private var seen = (UserDefaults.standard.dictionary(forKey: "flowbar2.messagesSeen") as? [String: Double]) ?? [:]
     @Published private(set) var notice: String?
     /// Kept apart from `notice`, so the background refresh cannot clear it.
     @Published private(set) var sendError: String?
-    /// Text of a message that did not reach the server.
-    @Published var unsentText: String?
+    /// What is typed but not sent, by conversation. A failed message returns here.
+    @Published var drafts: [String: String] = [:]
     @Published private(set) var mode: FlowbarServerMode
     /// Team mode only: "none", "pending", "approved" or "revoked".
     @Published private(set) var membership = "none"
@@ -99,6 +105,59 @@ final class FlowbarDCServerStore: ObservableObject {
         }
     }
 
+    func isMine(_ message: FlowbarDCMessage) -> Bool {
+        message.roleTag == "You" && message.author == (mode == .local ? "You" : myName)
+    }
+
+    /// Conversations, the most recent first, then the quiet ones.
+    var conversations: [FlowbarDCChannel] {
+        var list = channels
+        if mode == .local {
+            for index in list.indices {
+                let last = messages.last(where: { $0.channelId == list[index].id })
+                list[index].lastText = last?.text
+                list[index].lastAuthor = last?.author
+                list[index].lastDate = last?.timestamp
+            }
+        }
+        return list.enumerated().sorted {
+            let left = $0.element.lastDate ?? .distantPast
+            let right = $1.element.lastDate ?? .distantPast
+            return left == right ? $0.offset < $1.offset : left > right
+        }.map(\.element)
+    }
+
+    func isUnread(_ channel: FlowbarDCChannel) -> Bool {
+        guard mode == .team, let date = channel.lastDate, channel.lastAuthor != myName else { return false }
+        return date.timeIntervalSince1970 > seen[channel.id] ?? 0
+    }
+
+    func openConversation(_ id: String) {
+        selectedChannelId = id
+        isConversationOpen = true
+        markSeen()
+        refreshTeam()
+    }
+
+    /// Opens direct messages with an approved member. False if there is none
+    /// by that name.
+    func startChat(with name: String) -> Bool {
+        let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "@")).lowercased()
+        guard let person = channels.first(where: { $0.isPerson && $0.name.lowercased() == wanted }) else { return false }
+        openConversation(person.id)
+        return true
+    }
+
+    private func markSeen() {
+        guard isConversationOpen, mode == .team,
+              let date = channels.first(where: { $0.id == selectedChannelId })?.lastDate else { return }
+        let time = date.timeIntervalSince1970
+        guard time > seen[selectedChannelId] ?? 0 else { return }
+        seen[selectedChannelId] = time
+        UserDefaults.standard.set(seen, forKey: "flowbar2.messagesSeen")
+    }
+
     // MARK: - Lock
 
     func unlock(then action: (() -> Void)? = nil) {
@@ -119,7 +178,7 @@ final class FlowbarDCServerStore: ObservableObject {
         authContext = context
         let requested = session
         context.evaluatePolicy(.deviceOwnerAuthentication,
-                               localizedReason: "open the Flower chat server") { [weak self] success, _ in
+                               localizedReason: "open your Flower messages") { [weak self] success, _ in
             DispatchQueue.main.async {
                 // A lock while the prompt was up has already cancelled this request.
                 guard let self, self.authContext === context, requested == self.session else { return }
@@ -143,7 +202,9 @@ final class FlowbarDCServerStore: ObservableObject {
         channels = []
         messages = []
         sendError = nil
-        unsentText = nil
+        drafts = [:]
+        isConversationOpen = false
+        myName = ""
         attachmentCache = [:]
         key = nil
         token = ""
@@ -282,12 +343,13 @@ final class FlowbarDCServerStore: ObservableObject {
     ) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || attachmentBase64PNG != nil else { return }
-        let target = channelId ?? selectedChannelId
+        let target = channelId ?? selectedChannel.id
         let body = trimmed.isEmpty ? "(Annotated screenshot)" : trimmed
 
         unlock { [weak self] in
             guard let self else { return }
             self.selectedChannelId = target
+            self.isConversationOpen = true
             switch self.mode {
             case .local:
                 self.messages.append(FlowbarDCMessage(
@@ -297,21 +359,30 @@ final class FlowbarDCServerStore: ObservableObject {
                 self.save()
                 self.pushToWebhookIfConfigured(channel: target, author: author, text: body)
             case .team:
-                let role = ["Claude", "GPT", "Gemini", "R&D", "Flower AI", "My AI"].contains(roleTag) ? roleTag : "You"
+                let role = ["Claude", "GPT", "Gemini", "R&D", "Flower AI", "My AI", "Groq"].contains(roleTag) ? roleTag : "You"
                 self.sendTeam(channel: target, text: body, role: role, attachment: attachmentBase64PNG)
             }
         }
     }
 
+    private func restore(_ text: String, to channel: String) {
+        let typed = drafts[channel] ?? ""
+        drafts[channel] = typed.isEmpty ? text : text + "\n" + typed
+    }
+
     private func sendTeam(channel: String, text: String, role: String, attachment: String?) {
         guard let url = FlowbarServerClient.url(from: serverAddress), !token.isEmpty else {
             sendError = "Not sent. Join a server first."
-            unsentText = text
+            restore(text, to: channel)
             return
         }
         let client = FlowbarServerClient(base: url, token: token)
         let started = session
         sendError = nil
+        // Shown at once; the next refresh swaps in the server's copy.
+        let draft = FlowbarDCMessage(channelId: channel, author: myName, roleTag: role, text: text,
+                                     attachmentBase64PNG: attachment)
+        messages.append(draft)
         Task { @MainActor in
             do {
                 try await client.post(channel: channel, text: text, role: role,
@@ -320,8 +391,9 @@ final class FlowbarDCServerStore: ObservableObject {
                 refreshTeam()
             } catch {
                 guard started == session else { return }
+                messages.removeAll { $0.id == draft.id }
                 sendError = "Not sent: \(error.localizedDescription)"
-                unsentText = text
+                restore(text, to: channel)
             }
         }
     }
@@ -354,18 +426,20 @@ final class FlowbarDCServerStore: ObservableObject {
         return result
     }
 
-    func addChannel(name: String, topic: String) {
+    /// False when the name has no usable letters or numbers.
+    func addChannel(name: String, topic: String) -> Bool {
         let slug = String(name
             .lowercased()
             .replacingOccurrences(of: " ", with: "-")
             .filter { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == "-" }
             .prefix(40))
-        guard isUnlocked, !slug.isEmpty, !channels.contains(where: { $0.id == slug }) else { return }
+        guard isUnlocked, !slug.isEmpty else { return false }
         let about = topic.isEmpty ? "Custom discussion channel" : topic
         selectedChannelId = slug
+        guard !channels.contains(where: { $0.id == slug }) else { return true }
+        channels.append(FlowbarDCChannel(id: slug, name: slug, topic: about, symbol: "number"))
         switch mode {
         case .local:
-            channels.append(FlowbarDCChannel(id: slug, name: slug, topic: about, symbol: "number"))
             save()
         case .team:
             withTeam { client in
@@ -373,6 +447,7 @@ final class FlowbarDCServerStore: ObservableObject {
                 return { $0.refreshTeam() }
             }
         }
+        return true
     }
 
     func togglePin(messageId: UUID) {
@@ -422,6 +497,8 @@ final class FlowbarDCServerStore: ObservableObject {
         token = ""
         membership = "none"
         messages = []
+        isConversationOpen = false
+        myName = ""
         notice = nil
     }
 
@@ -435,22 +512,39 @@ final class FlowbarDCServerStore: ObservableObject {
                 return { $0.membership = me.status }
             }
             let rooms = try await client.channels()
-            let posts = try await client.messages(in: channel)
+            // The chosen conversation may belong to another server or a removed member.
+            var posts: [FlowbarServerClient.Message] = []
+            if rooms.contains(where: { $0.name == channel }) {
+                posts = try await client.messages(in: channel)
+            }
             var images = cached
             for post in posts where post.has_attachment && images[post.id] == nil {
                 images[post.id] = try await client.attachment(of: post.id)
             }
             let fetched = images
+            let loaded = posts
             return { store in
                 store.attachmentCache = fetched
                 store.membership = me.status
+                store.myName = me.name
                 store.channels = rooms.map { room in
                     // A person is listed by ID, with their name as the topic.
-                    room.name.hasPrefix("@")
-                        ? FlowbarDCChannel(id: room.name, name: room.topic, topic: "Direct messages with \(room.topic)", symbol: "at")
-                        : FlowbarDCChannel(id: room.name, name: room.name, topic: room.topic, symbol: "number")
+                    let person = room.name.hasPrefix("@")
+                    var channel = FlowbarDCChannel(
+                        id: room.name,
+                        name: person ? room.topic : room.name,
+                        topic: person ? "Direct messages with \(room.topic)" : room.topic,
+                        symbol: person ? "at" : "number"
+                    )
+                    channel.lastText = room.last_text
+                    channel.lastAuthor = room.last_author
+                    channel.lastDate = room.last_ts.map { Date(timeIntervalSince1970: $0) }
+                    return channel
                 }
-                store.messages = posts.map {
+                store.markSeen()
+                // Another conversation may have been opened while this was loading.
+                guard store.selectedChannelId == channel else { return }
+                store.messages = loaded.map {
                     FlowbarDCMessage(
                         id: $0.id, channelId: $0.channel, author: $0.author, roleTag: $0.role,
                         text: $0.text, timestamp: Date(timeIntervalSince1970: $0.ts),

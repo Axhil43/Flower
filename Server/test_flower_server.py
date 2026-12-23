@@ -78,7 +78,7 @@ class ServerTests(unittest.TestCase):
         body = {"channel": "general", "text": "hello", "author": "Developer", "role": "Claude"}
         self.assertEqual(self.call("messages", body, token)[0], 201)
         messages = self.call("messages?channel=general", token=token)[1]["messages"]
-        self.assertEqual([(m["author"], m["role"], m["text"]) for m in messages], [("Sam", "Claude", "hello")])
+        self.assertEqual([(m["author"], m["role"], m["text"]) for m in messages], [("sam", "Claude", "hello")])
 
     def test_bad_input_is_rejected(self):
         token = self.member()["token"]
@@ -122,7 +122,7 @@ class ServerTests(unittest.TestCase):
         read = lambda channel, who: self.call("messages?channel=" + channel, token=who["token"])
         for channel, who in ((to(ana), sam), (to(sam), ana)):
             messages = read(channel, who)[1]["messages"]
-            self.assertEqual([(m["text"], m["author"], m["channel"]) for m in messages], [("hi", "Sam", channel)])
+            self.assertEqual([(m["text"], m["author"], m["channel"]) for m in messages], [("hi", "sam", channel)])
         for person in (sam, ana):
             self.assertEqual(read(to(person), eve)[1]["messages"], [])
         ids = sorted((sam["member_id"], ana["member_id"]))
@@ -136,10 +136,27 @@ class ServerTests(unittest.TestCase):
         self.store.set_status(ana["member_id"], "revoked")
         self.assertEqual(read(to(ana), sam)[0], 404)
 
+    def test_usernames_are_unique_and_a_refused_one_keeps_the_code(self):
+        self.member("Sam")
+        code = self.store.invite()
+        self.assertEqual(self.call("join", {"code": code, "name": "@SAM"})[0], 409)
+        self.assertEqual(self.call("join", {"code": code, "name": "not ok"})[0], 400)
+        self.assertEqual(self.call("join", {"code": code, "name": "@Sam.2"})[1]["name"], "sam.2")
+        # Without a valid code, nobody can find out which names exist.
+        self.assertEqual(self.call("join", {"code": "nope", "name": "sam"})[0], 403)
+
+    def test_channel_previews_show_only_your_own_messages(self):
+        sam, ana, eve = self.member("Sam"), self.member("Ana"), self.member("Eve")
+        self.call("messages", {"channel": "@" + ana["member_id"], "text": "secret"}, sam["token"])
+        previews = lambda who: [c["last_text"] for c in self.call("channels", token=who["token"])[1]["channels"]]
+        self.assertIn("secret", previews(sam))
+        self.assertIn("secret", previews(ana))
+        self.assertNotIn("secret", previews(eve))
+
     def test_pending_people_are_not_listed(self):
         sam, _ = self.member("Sam"), self.member("Eve", approve=False)
         names = [c["topic"] for c in self.call("channels", token=sam["token"])[1]["channels"]]
-        self.assertNotIn("Eve", names)
+        self.assertNotIn("eve", names)
 
     def test_secrets_are_hashed_and_private(self):
         token = self.member()["token"]

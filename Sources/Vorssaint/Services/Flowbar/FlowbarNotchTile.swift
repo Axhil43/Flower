@@ -33,6 +33,7 @@ struct FlowbarNotchTile: Identifiable, Equatable {
         case tab(FlowbarSideTab)
         case tool(FlowbarTool)
         case app(FlowbarQuickApp)
+        case record
     }
 
     let id: String
@@ -45,7 +46,8 @@ struct FlowbarNotchTile: Identifiable, Equatable {
         var tiles = [
             FlowbarNotchTile(id: "chat", title: "Flower AI", symbol: "camera.macro", iconName: nil, target: .tab(.chat)),
             FlowbarNotchTile(id: "teach", title: "Screen Tutor", symbol: "lightbulb", iconName: nil, target: .tab(.teach)),
-            FlowbarNotchTile(id: "team", title: "Private Chat", symbol: "lock", iconName: nil, target: .tab(.server))
+            FlowbarNotchTile(id: "team", title: "Messages", symbol: "message", iconName: nil, target: .tab(.server)),
+            FlowbarNotchTile(id: "record", title: "Record Screen", symbol: "record.circle", iconName: nil, target: .record)
         ]
         for tool in FlowbarTool.allCases {
             tiles.append(FlowbarNotchTile(id: tool.rawValue, title: tool.label, symbol: tool.symbol,
@@ -75,6 +77,8 @@ struct FlowbarNotchTile: Identifiable, Equatable {
             dock.show(tab: .tools)
         case .app(let app):
             app.open()
+        case .record:
+            dock.run(.record)
         }
     }
 }

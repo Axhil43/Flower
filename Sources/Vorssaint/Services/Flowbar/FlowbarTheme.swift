@@ -83,6 +83,8 @@ struct FlowerSegments<Value: Hashable>: View {
                     Text(option.label)
                         .font(.system(size: 11, weight: selected ? .semibold : .regular))
                         .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
                         .background(
