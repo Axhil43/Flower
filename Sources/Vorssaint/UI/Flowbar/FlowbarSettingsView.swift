@@ -91,7 +91,7 @@ struct FlowbarSettingsView: View {
                 section("Christmas") {
                     Toggle("Snow", isOn: $settings.snowEnabled)
                     Toggle("Christmas lights", isOn: $settings.lightsEnabled)
-                    caption("Drag along the snow at the bottom of the screen to roll a ball. Let go of it on top of another to stack them; three make a snowman. Double-click melts one.")
+                    caption("Scroll or drag on the snow at the bottom of Flower to roll a ball. Drag one ball on top of another to make a snowman. Double-click melts one.")
                 }
 
                 section("Shortcuts") {

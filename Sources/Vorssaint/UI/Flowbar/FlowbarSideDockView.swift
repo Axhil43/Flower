@@ -30,7 +30,14 @@ struct FlowbarSideDockView: View {
             .padding(.top, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) { feedback }
+            // Room for the snow on the ground, so it covers nothing.
+            .padding(.bottom, settings.snowEnabled ? FlowerSnow.groundHeight : 0)
             .flowerInterior()
+            .background(GeometryReader { area in
+                Color.clear
+                    .onAppear { FlowerSnow.shared.place(in: area.frame(in: .global)) }
+                    .onChange(of: area.frame(in: .global)) { _, frame in FlowerSnow.shared.place(in: frame) }
+            })
             .padding(.horizontal, FlowerStyle.gap)
 
             displayControls.onFlowerFrame()
@@ -50,7 +57,7 @@ struct FlowbarSideDockView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Flower")
                     .font(.system(size: 15, weight: .semibold))
-                Text("\(settings.configuredModelCount) AI models connected")
+                Text(settings.configuredModelCount == 1 ? "1 AI connected" : "\(settings.configuredModelCount) AIs connected")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }

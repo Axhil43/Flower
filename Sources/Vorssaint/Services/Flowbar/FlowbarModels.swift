@@ -509,7 +509,6 @@ final class FlowbarSettings: ObservableObject {
     @Published var lightsEnabled: Bool {
         didSet {
             d.set(lightsEnabled, forKey: Key.lights)
-            FlowerSnow.shared.sync()
         }
     }
     @Published var worldClocks: [String] {

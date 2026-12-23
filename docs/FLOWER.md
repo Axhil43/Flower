@@ -63,7 +63,7 @@ To run it without the app, use `Server/start-server.sh`, and `invite`,
 
 ## Snow and lights
 
-Drag along the snow at the bottom of the screen to roll a snowball. Let go of it on top of another to stack them; three make a snowman. Double-click melts one. Clicks go through the snow everywhere else, except on that thin strip and on snowballs. The snowflake button, `/snow` and `/lights` switch it on and off. It is on by itself in December.
+Snow falls inside the panel and lies along the bottom of the white area. Scroll or drag on it to roll a ball; the further it rolls, the bigger it gets. Drag one ball on top of another to make a snowman, and drag the lower one to move the whole snowman. Double-click melts a ball. The snowflake button, `/snow` and `/lights` switch it on and off. It is on by itself in December.
 
 ## Screen tutor, mini bot and modes
 

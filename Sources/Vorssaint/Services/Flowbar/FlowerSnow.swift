@@ -5,87 +5,124 @@ import AppKit
 import SpriteKit
 import SwiftUI
 
-/// Falling snow, snow on the ground that rolls into snowballs, and a string of
-/// lights along the top. Clicks pass through everywhere except on a snowball
-/// and on the thin strip of snow at the very bottom.
+/// Snow inside the side panel: it falls over the white area and lies along its
+/// bottom, where scrolling or dragging rolls it into balls. Two balls on top
+/// of each other make a snowman. Clicks anywhere else reach the panel.
 final class FlowerSnow {
     static let shared = FlowerSnow()
 
-    private var window: NSPanel?
-    private var isHidden = false
+    /// How much room the panel leaves for the snow on the ground.
+    static let groundHeight: CGFloat = 24
 
-    private init() {
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            guard let self, let window = self.window, let area = Self.area, window.frame != area else { return }
-            self.sync()
-        }
+    private weak var container: NSView?
+    private var host: FlowerSnowHost?
+    private var isRunning = false
+    /// The white area, measured from the panel's top left corner.
+    private var interior = CGRect.zero
+
+    private init() {}
+
+    /// Puts the panel's own view and the snow above it into one container.
+    func wrap(_ content: NSView, size: NSSize) -> NSView {
+        let container = NSView(frame: NSRect(origin: .zero, size: size))
+        content.frame = container.bounds
+        content.autoresizingMask = [.width, .height]
+        container.addSubview(content)
+        self.container = container
+        sync()
+        return container
     }
 
-    /// Without the menu bar and the Dock, so the snow lies on top of the Dock.
-    private static var area: NSRect? { NSScreen.screens.first?.visibleFrame }
+    func place(in area: CGRect) {
+        interior = area
+        layout()
+    }
 
     func sync() {
-        window?.orderOut(nil)
-        window?.close()
-        window = nil
-        let settings = FlowbarSettings.shared
-        guard settings.snowEnabled || settings.lightsEnabled, let area = Self.area else { return }
-
-        let panel = OverlayPanel(contentRect: area, styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered, defer: false)
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.ignoresMouseEvents = true
-        // Over ordinary windows, under the menu bar and Flower's own panels.
-        panel.level = .floating
-        panel.sharingType = .none
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-
-        let view = FlowerSnowView(frame: NSRect(origin: .zero, size: area.size))
-        view.allowsTransparency = true
-        view.preferredFramesPerSecond = settings.snowEnabled ? 30 : 10
-        let scene = FlowerSnowScene(size: area.size)
-        scene.hasSnow = settings.snowEnabled
-        scene.hasLights = settings.lightsEnabled
-        view.presentScene(scene)
-        panel.contentView = view
-        panel.setFrame(area, display: true)
-        window = panel
-        if !isHidden { panel.orderFrontRegardless() }
+        guard let container else { return }
+        guard FlowbarSettings.shared.snowEnabled else {
+            host?.removeFromSuperview()
+            host = nil
+            return
+        }
+        guard host == nil else { return }
+        let fresh = FlowerSnowHost(frame: .zero)
+        container.addSubview(fresh)
+        host = fresh
+        layout()
+        fresh.snow.isPaused = !isRunning
     }
 
-    func setHidden(_ hidden: Bool) {
-        guard hidden != isHidden else { return }
-        isHidden = hidden
-        if hidden { window?.orderOut(nil) } else { window?.orderFrontRegardless() }
+    /// Stands still while the panel is closed, so it costs nothing.
+    func setRunning(_ running: Bool) {
+        isRunning = running
+        host?.snow.isPaused = !running
+    }
+
+    private func layout() {
+        guard let container, let host, interior.width > 60, interior.height > 60 else { return }
+        let frame = NSRect(x: interior.minX, y: container.bounds.height - interior.maxY,
+                           width: interior.width, height: interior.height)
+        guard host.frame != frame else { return }
+        host.frame = frame
+        host.snow.frame = host.bounds
+        host.start()
+    }
+}
+
+/// Keeps the snow inside the rounded corners of the white area.
+private final class FlowerSnowHost: NSView {
+    let snow = FlowerSnowView(frame: .zero)
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 13
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        snow.allowsTransparency = true
+        snow.preferredFramesPerSecond = 30
+        addSubview(snow)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Not used from a nib") }
+
+    func start() {
+        guard snow.scene == nil else { return }
+        snow.presentScene(FlowerSnowScene(size: bounds.size))
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
     }
 }
 
 private final class FlowerSnowView: SKView {
+    private var field: FlowerSnowScene? { scene as? FlowerSnowScene }
+
+    /// Only snow takes the pointer; everything else belongs to the panel below.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let spot = superview.map { convert(point, from: $0) } ?? point
+        return field?.isSnow(at: spot) == true ? self : nil
+    }
+
+    override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private func spot(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
+
+    override func mouseDown(with event: NSEvent) { field?.press(at: spot(event), clicks: event.clickCount) }
+    override func mouseDragged(with event: NSEvent) { field?.drag(to: spot(event), by: event.deltaX) }
+    override func mouseUp(with event: NSEvent) { field?.letGo() }
+    override func scrollWheel(with event: NSEvent) { field?.scroll(event, at: spot(event)) }
 }
 
 private final class FlowerSnowball: SKSpriteNode {
-    /// The ball this one was put on.
+    /// The ball this one stands on.
     weak var base: FlowerSnowball?
-
     private(set) var radius: CGFloat = 0
-
-    /// How many balls are stacked here, up to and including this one.
-    var height: Int {
-        var count = 1
-        var next = base
-        while let ball = next, count < 20 {
-            count += 1
-            next = ball.base
-        }
-        return count
-    }
 
     func resize(to radius: CGFloat) {
         self.radius = radius
@@ -94,329 +131,429 @@ private final class FlowerSnowball: SKSpriteNode {
         let body = SKPhysicsBody(circleOfRadius: radius)
         body.restitution = 0.05
         body.friction = 0.95
-        body.linearDamping = 0.4
+        body.linearDamping = 1
         body.angularDamping = 3
         body.velocity = old?.velocity ?? .zero
         body.affectedByGravity = old?.affectedByGravity ?? true
-        body.allowsRotation = old?.allowsRotation ?? true
         physicsBody = body
     }
 }
 
 private final class FlowerSnowScene: SKScene {
-    var hasSnow = true
-    var hasLights = true
-
-    /// The strip at the bottom that can be grabbed. Kept thin, because clicks
-    /// there do not reach the window underneath.
-    private static let groundHeight: CGFloat = 14
-    private static let smallest: CGFloat = 10
-    private static let largest: CGFloat = 52
-    private static let mostBalls = 30
+    private static let floor: CGFloat = 13
+    private static let smallest: CGFloat = 11
+    private static let largest: CGFloat = 46
+    private static let mostBalls = 12
 
     private var balls: [FlowerSnowball] = []
     private var held: FlowerSnowball?
+    /// Rolling along the ground, which makes the ball grow.
     private var isRolling = false
     private var target = CGPoint.zero
+    /// When the last scroll arrived, while scrolling rolls a ball.
+    private var lastScroll: Date?
+    private var scrolled: CGFloat = 0
+    /// How long a pause ends the rolling. Trackpads say so themselves.
+    private var patience: TimeInterval = 0.4
+    private let scenery = SKNode()
     private let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-
     private lazy var ballTexture = FlowerSnowArt.ball()
 
     override init(size: CGSize) {
         super.init(size: size)
         scaleMode = .resizeFill
         backgroundColor = .clear
+        addChild(scenery)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Not used from a file") }
 
-    override func didMove(to view: SKView) {
-        physicsWorld.gravity = CGVector(dx: 0, dy: -9.8)
-        // Walls and a floor. The top is far up, so a ball can be thrown.
-        physicsBody = SKPhysicsBody(edgeLoopFrom: CGRect(
-            x: 0, y: Self.groundHeight * 0.6, width: size.width, height: size.height * 2
-        ))
-        physicsBody?.friction = 0.95
-        if hasSnow {
-            addGround()
-            if !isStill { addFlakes() }
-        }
-        if hasLights { addLights() }
+    override func didMove(to view: SKView) { build() }
+
+    override func didChangeSize(_ oldSize: CGSize) {
+        guard view != nil, oldSize != size else { return }
+        build()
     }
 
     // MARK: - Scenery
 
-    private func addGround() {
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: 0, y: -4))
-        var x: CGFloat = 0
-        while x <= size.width + 12 {
-            let wave = sin(x / 90) * 3 + sin(x / 37 + 1) * 1.6
-            path.addLine(to: CGPoint(x: x, y: Self.groundHeight - 2 + wave))
-            x += 12
+    private func build() {
+        scenery.removeAllChildren()
+        physicsBody = SKPhysicsBody(edgeLoopFrom: CGRect(
+            x: 0, y: Self.floor, width: size.width, height: max(size.height - Self.floor, 1)
+        ))
+        physicsBody?.friction = 0.95
+        for ball in balls {
+            ball.position.x = min(max(ball.position.x, ball.radius), max(size.width - ball.radius, ball.radius))
+            ball.position.y = min(ball.position.y, max(size.height - ball.radius, Self.floor + ball.radius))
         }
-        path.addLine(to: CGPoint(x: size.width + 12, y: -4))
+        // Behind the balls, then a low drift in front that they sink into.
+        addDrift(height: 20, wave: 3.2, shift: 0, shade: FlowerSnowArt.farSnow, depth: 1)
+        addDrift(height: 14, wave: 2.4, shift: 2, shade: FlowerSnowArt.nearSnow, depth: 5)
+        if !isStill { addFlakes() }
+    }
+
+    private func addDrift(height: CGFloat, wave: CGFloat, shift: CGFloat, shade: NSColor, depth: CGFloat) {
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: -4, y: -4))
+        var x: CGFloat = -4
+        while x <= size.width + 8 {
+            let long: CGFloat = sin(x / 38 + shift) * wave
+            let short: CGFloat = sin(x / 17 + shift) * wave * 0.35
+            path.addLine(to: CGPoint(x: x, y: height + long + short))
+            x += 6
+        }
+        path.addLine(to: CGPoint(x: size.width + 8, y: -4))
         path.closeSubpath()
-        let ground = SKShapeNode(path: path)
-        ground.fillColor = NSColor(calibratedRed: 0.97, green: 0.99, blue: 1, alpha: 1)
-        ground.strokeColor = NSColor(calibratedRed: 0.72, green: 0.83, blue: 0.93, alpha: 1)
-        ground.lineWidth = 1
-        // In front of the balls, so they sink in a little.
-        ground.zPosition = 3
-        addChild(ground)
+        let drift = SKShapeNode(path: path)
+        drift.fillColor = shade
+        drift.strokeColor = FlowerSnowArt.edge
+        drift.lineWidth = 1
+        drift.zPosition = depth
+        scenery.addChild(drift)
     }
 
     private func addFlakes() {
         let snow = SKEmitterNode()
         snow.particleTexture = FlowerSnowArt.flake()
         snow.particleSize = CGSize(width: 7, height: 7)
-        snow.position = CGPoint(x: size.width / 2, y: size.height + 10)
-        snow.particlePositionRange = CGVector(dx: size.width + 200, dy: 0)
+        snow.position = CGPoint(x: size.width / 2, y: size.height + 6)
+        snow.particlePositionRange = CGVector(dx: size.width + 60, dy: 0)
         snow.emissionAngle = -.pi / 2
         snow.emissionAngleRange = 0.35
-        snow.particleSpeed = 62
-        snow.particleSpeedRange = 34
-        snow.particleLifetime = size.height / 45
-        snow.particleBirthRate = size.width / 260
+        snow.particleSpeed = 42
+        snow.particleSpeedRange = 20
+        snow.particleLifetime = size.height / 32
+        snow.particleBirthRate = size.width / 170
         snow.particleScaleRange = 0.7
-        snow.particleAlpha = 0.9
+        snow.particleAlpha = 0.85
         snow.particleAlphaRange = 0.3
-        snow.zPosition = 1
-        // Starts with snow already in the air.
-        snow.advanceSimulationTime(Double(size.height / 45))
-        addChild(snow)
+        snow.advanceSimulationTime(Double(size.height / 32))
+        scenery.addChild(snow)
     }
 
-    private func addLights() {
-        let textures = FlowerSnowArt.lightColors.map { FlowerSnowArt.bulb($0) }
-        let span: CGFloat = 190
-        let wire = CGMutablePath()
-        wire.move(to: CGPoint(x: 0, y: size.height - 3))
-        var start: CGFloat = 0
-        var index = 0
-        while start < size.width {
-            wire.addQuadCurve(to: CGPoint(x: start + span, y: size.height - 3),
-                              control: CGPoint(x: start + span / 2, y: size.height - 27))
-            for part in [0.125, 0.375, 0.625, 0.875] as [CGFloat] {
-                // Where the curve is at this part of the way.
-                let sag = 2 * part * (1 - part) * 24
-                let bulb = SKSpriteNode(texture: textures[index % textures.count], size: CGSize(width: 26, height: 26))
-                bulb.position = CGPoint(x: start + span * part, y: size.height - 9 - sag)
-                bulb.zPosition = 2
-                addChild(bulb)
-                if !isStill {
-                    let time = Double.random(in: 0.7...1.6)
-                    bulb.run(.repeatForever(.sequence([
-                        .wait(forDuration: Double.random(in: 0...1)),
-                        .fadeAlpha(to: 0.35, duration: time),
-                        .fadeAlpha(to: 1, duration: time)
-                    ])))
-                }
-                index += 1
-            }
-            start += span
-        }
-        let line = SKShapeNode(path: wire)
-        line.strokeColor = NSColor(calibratedRed: 0.10, green: 0.32, blue: 0.22, alpha: 1)
-        line.lineWidth = 1.5
-        line.zPosition = 1.5
-        addChild(line)
-    }
+    // MARK: - Pointer
 
-    // MARK: - Snowballs
+    func isSnow(at point: CGPoint) -> Bool {
+        guard CGRect(origin: .zero, size: size).contains(point) else { return false }
+        return point.y <= FlowerSnow.groundHeight || ball(at: point) != nil
+    }
 
     private func ball(at point: CGPoint) -> FlowerSnowball? {
         balls.last { hypot($0.position.x - point.x, $0.position.y - point.y) <= $0.radius }
     }
 
-    override func update(_ currentTime: TimeInterval) {
-        guard hasSnow, let window = view?.window else { return }
-        if let held {
-            // Pulled toward the pointer rather than placed there, so it still
-            // bumps into the others.
-            let pull: CGFloat = 14
-            let speed = CGVector(dx: (target.x - held.position.x) * pull, dy: (target.y - held.position.y) * pull)
-            held.physicsBody?.velocity = speed
-            held.physicsBody?.angularVelocity = isRolling ? -speed.dx / max(held.radius, 1) : 0
-            return
+    func press(at point: CGPoint, clicks: Int) {
+        letGo()
+        if let ball = ball(at: point) {
+            if clicks > 1 { melt(ball) } else { hold(ball, rolling: false, at: point) }
+        } else if point.y <= FlowerSnow.groundHeight {
+            hold(makeBall(at: point.x), rolling: true, at: point)
         }
-        // A drag that began in another window is left alone.
-        guard NSEvent.pressedMouseButtons == 0 else { return }
-        let mouse = NSEvent.mouseLocation
-        let point = CGPoint(x: mouse.x - window.frame.minX, y: mouse.y - window.frame.minY)
-        let onSnow = point.y >= 0 && point.y <= Self.groundHeight && point.x >= 0 && point.x <= size.width
-        let wantsClicks = onSnow || ball(at: point) != nil
-        if window.ignoresMouseEvents == wantsClicks { window.ignoresMouseEvents = !wantsClicks }
     }
 
-    override func mouseDown(with event: NSEvent) {
-        guard hasSnow else { return }
-        let point = event.location(in: self)
-        target = point
-        if let ball = ball(at: point) {
-            if event.clickCount > 1 { melt(ball) } else { pickUp(ball) }
+    func drag(to point: CGPoint, by distance: CGFloat) {
+        guard let held else { return }
+        // Lifting the ball off the ground ends the rolling.
+        if isRolling, point.y > Self.floor + held.radius * 2 + 14 { isRolling = false }
+        if isRolling {
+            roll(held, by: distance)
+            target.x = point.x
+        } else {
+            target = point
+        }
+    }
+
+    /// Two fingers on the trackpad, or a mouse wheel, over the snow.
+    func scroll(_ event: NSEvent, at point: CGPoint) {
+        if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+            if lastScroll != nil { letGo() }
+            scrolled = 0
             return
         }
-        guard point.y <= Self.groundHeight + 4 else { return }
-        if balls.count >= Self.mostBalls, let oldest = balls.first { melt(oldest) }
+        // What glides on after the fingers have left does not count.
+        guard event.momentumPhase.isEmpty, held == nil || lastScroll != nil else { return }
+        let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
+        let across = event.scrollingDeltaX * scale
+        let along = event.scrollingDeltaY * scale
+        let distance = abs(across) > abs(along) ? across : along
+        guard distance != 0 else { return }
+
+        if held == nil {
+            // A touch is not a scroll yet.
+            scrolled += abs(distance)
+            guard scrolled > 3 else { return }
+            let found: FlowerSnowball? = ball(at: point).flatMap { $0.base == nil && above($0) == nil ? $0 : nil }
+            hold(found ?? makeBall(at: point.x), rolling: true, at: point)
+        }
+        lastScroll = Date()
+        patience = event.phase.isEmpty ? 0.4 : 3
+        guard let held else { return }
+        roll(held, by: distance)
+        target.x = min(max(target.x + distance, held.radius), size.width - held.radius)
+    }
+
+    /// Rolling picks up snow.
+    private func roll(_ ball: FlowerSnowball, by distance: CGFloat) {
+        let grown = min(ball.radius + abs(distance) * 0.06, Self.largest)
+        if grown > ball.radius { ball.resize(to: grown) }
+        target.y = Self.floor + ball.radius
+    }
+
+    // MARK: - Snowballs
+
+    private func makeBall(at x: CGFloat) -> FlowerSnowball {
+        if balls.count >= Self.mostBalls, let oldest = balls.first(where: { $0.base == nil && above($0) == nil }) ?? balls.first {
+            melt(oldest)
+        }
         let ball = FlowerSnowball(texture: ballTexture)
         ball.resize(to: Self.smallest)
-        ball.position = CGPoint(x: point.x, y: Self.groundHeight * 0.6 + Self.smallest)
+        ball.position = CGPoint(x: min(max(x, Self.smallest), size.width - Self.smallest), y: Self.floor + Self.smallest)
         ball.zPosition = 2
         addChild(ball)
         balls.append(ball)
-        isRolling = true
+        return ball
+    }
+
+    private func hold(_ ball: FlowerSnowball, rolling: Bool, at point: CGPoint) {
+        if ball.base != nil {
+            // Lifted off its stack, together with whatever stands on it.
+            ball.base = nil
+            free(ball)
+            dress()
+        }
         ball.physicsBody?.affectedByGravity = false
         held = ball
-        target.y = ball.position.y
+        isRolling = rolling
+        target = rolling ? ball.position : point
         FlowerHaptics.tap()
     }
 
-    override func mouseDragged(with event: NSEvent) {
-        guard let held else { return }
-        let point = event.location(in: self)
-        if isRolling {
-            // Rolling along the ground picks up snow; lifting it ends that.
-            if point.y > Self.groundHeight + held.radius * 2 + 16 {
-                isRolling = false
-            } else {
-                let grown = min(held.radius + abs(event.deltaX) * 0.055, Self.largest)
-                if grown - held.radius > 0.05 { held.resize(to: grown) }
-                target = CGPoint(x: point.x, y: Self.groundHeight * 0.6 + held.radius)
-                return
-            }
-        }
-        target = point
-    }
-
-    override func mouseUp(with event: NSEvent) {
+    func letGo() {
+        lastScroll = nil
+        scrolled = 0
+        isRolling = false
         guard let ball = held else { return }
         held = nil
-        isRolling = false
         ball.physicsBody?.affectedByGravity = true
-        ball.physicsBody?.angularVelocity = 0
-        stack(ball)
+        // Close enough above another ball counts as putting it there.
+        land(ball, reach: 26)
     }
 
-    private func pickUp(_ ball: FlowerSnowball) {
-        release(ball)
-        ball.physicsBody?.affectedByGravity = false
-        held = ball
-        FlowerHaptics.tap()
+    override func update(_ currentTime: TimeInterval) {
+        // A mouse wheel does not say when it stops.
+        if let lastScroll, Date().timeIntervalSince(lastScroll) > patience { letGo() }
+        if let held {
+            // Pulled toward the pointer rather than set there, so it bumps into the others.
+            let pull: CGFloat = 14
+            let x = min(max(target.x, held.radius), size.width - held.radius)
+            let y = min(max(target.y, Self.floor + held.radius), size.height - held.radius)
+            let speed = CGVector(dx: (x - held.position.x) * pull, dy: (y - held.position.y) * pull)
+            held.physicsBody?.velocity = speed
+            let spins = isRolling && above(held) == nil
+            held.physicsBody?.angularVelocity = spins ? -speed.dx / max(held.radius, 1) : 0
+        }
+        // One that falls onto another sticks, too.
+        for ball in balls where ball !== held && ball.base == nil { land(ball, reach: 2) }
     }
 
-    /// Takes a ball out of its stack.
-    private func release(_ ball: FlowerSnowball) {
-        for joint in ball.physicsBody?.joints ?? [] { physicsWorld.remove(joint) }
-        ball.physicsBody?.allowsRotation = true
-        ball.removeAllChildren()
-        ball.base = nil
-        for other in balls where other.base === ball {
-            other.base = nil
-            other.removeAllChildren()
+    /// Whatever stands on a ball moves along with it.
+    override func didSimulatePhysics() {
+        for ball in balls where ball.base == nil {
+            var lower = ball
+            var steps = 0
+            while let upper = above(lower), steps < balls.count {
+                upper.position = CGPoint(x: lower.position.x, y: lower.position.y + (lower.radius + upper.radius) * 0.86)
+                lower = upper
+                steps += 1
+            }
         }
     }
 
-    /// A ball let go just above another one sticks to it. Round things would
-    /// otherwise always roll off.
-    private func stack(_ ball: FlowerSnowball) {
+    private func above(_ ball: FlowerSnowball) -> FlowerSnowball? { balls.first { $0.base === ball } }
+
+    /// Gives a ball its own movement back.
+    private func free(_ ball: FlowerSnowball) {
+        ball.physicsBody?.isDynamic = true
+        ball.physicsBody?.categoryBitMask = .max
+        ball.physicsBody?.collisionBitMask = .max
+    }
+
+    private func land(_ ball: FlowerSnowball, reach: CGFloat) {
         let below = balls.filter { other in
-            guard other !== ball, other.base !== ball, other.position.y < ball.position.y,
-                  !balls.contains(where: { $0 !== ball && $0.base === other }) else { return false }
-            let gap = hypot(other.position.x - ball.position.x, other.position.y - ball.position.y)
-                - other.radius - ball.radius
-            return abs(other.position.x - ball.position.x) < other.radius * 0.8 && gap < 30
+            // Only the top of a stack has room, and never one that this ball carries.
+            guard other !== ball, other !== held, above(other) == nil, root(of: other) !== ball else { return false }
+            let across = abs(other.position.x - ball.position.x)
+            let up = ball.position.y - other.position.y
+            let gap = hypot(across, up) - other.radius - ball.radius
+            return up > (other.radius + ball.radius) * 0.45 && across < (other.radius + ball.radius) * 0.65 && gap < reach
         }
-        guard let base = below.max(by: { $0.position.y < $1.position.y }),
-              let upper = ball.physicsBody, let lower = base.physicsBody else { return }
-        ball.position = CGPoint(x: base.position.x, y: base.position.y + (base.radius + ball.radius) * 0.9)
-        ball.zRotation = 0
-        upper.velocity = .zero
-        lower.velocity = .zero
-        // Upright and unable to turn, so the stack does not topple.
-        upper.allowsRotation = false
-        lower.allowsRotation = false
-        let touch = CGPoint(x: base.position.x, y: base.position.y + base.radius * 0.95)
-        physicsWorld.add(SKPhysicsJointFixed.joint(withBodyA: lower, bodyB: upper, anchor: touch))
+        guard let base = below.max(by: { $0.position.y < $1.position.y }) else { return }
+        let foot = root(of: base)
         ball.base = base
+        ball.zRotation = 0
+        // It follows the ball under it from here on, instead of falling by itself.
+        ball.physicsBody?.isDynamic = false
+        ball.physicsBody?.categoryBitMask = 0
+        ball.physicsBody?.collisionBitMask = 0
+        foot.zRotation = 0
+        foot.physicsBody?.allowsRotation = false
+        foot.physicsBody?.velocity = .zero
+        dress()
         FlowerHaptics.step()
-        if ball.height == 3 { addFace(to: ball) }
     }
 
-    /// The third ball makes it a snowman.
-    private func addFace(to ball: FlowerSnowball) {
-        let unit = ball.radius
-        for side in [-1, 1] as [CGFloat] {
-            let eye = SKShapeNode(circleOfRadius: unit * 0.09)
-            eye.fillColor = .black
-            eye.strokeColor = .clear
-            eye.position = CGPoint(x: side * unit * 0.3, y: unit * 0.25)
-            eye.zPosition = 0.1
-            ball.addChild(eye)
+    private func root(of ball: FlowerSnowball) -> FlowerSnowball {
+        var foot = ball
+        var steps = 0
+        while let next = foot.base, steps < balls.count {
+            foot = next
+            steps += 1
         }
-        let nose = CGMutablePath()
-        nose.move(to: CGPoint(x: 0, y: unit * 0.1))
-        nose.addLine(to: CGPoint(x: unit * 0.55, y: -unit * 0.03))
-        nose.addLine(to: CGPoint(x: 0, y: -unit * 0.1))
-        nose.closeSubpath()
-        let carrot = SKShapeNode(path: nose)
-        carrot.fillColor = NSColor(calibratedRed: 0.95, green: 0.50, blue: 0.13, alpha: 1)
-        carrot.strokeColor = .clear
-        carrot.zPosition = 0.2
-        ball.addChild(carrot)
+        return foot
     }
 
     private func melt(_ ball: FlowerSnowball) {
-        release(ball)
+        if held === ball { held = nil }
+        if let upper = above(ball) {
+            upper.base = nil
+            free(upper)
+        }
+        ball.base = nil
         balls.removeAll { $0 === ball }
         ball.physicsBody = nil
+        dress()
         ball.run(.sequence([.group([.fadeOut(withDuration: 0.35), .scale(to: 0.4, duration: 0.35)]), .removeFromParent()]))
+    }
+
+    // MARK: - Snowmen
+
+    /// Two or more balls on top of each other are a snowman: the top one gets
+    /// the face and hat, the one under it the arms, scarf and buttons.
+    private func dress() {
+        for ball in balls {
+            ball.removeAllChildren()
+            // Upper balls are drawn over the ones they stand on.
+            var level: CGFloat = 0
+            var next = ball.base
+            while let lower = next, level < 12 {
+                level += 1
+                next = lower.base
+            }
+            ball.zPosition = 2 + level * 0.2
+            if ball.base == nil, above(ball) == nil { ball.physicsBody?.allowsRotation = true }
+        }
+        for head in balls where above(head) == nil {
+            guard let body = head.base else { continue }
+            add(FlowerSnowArt.face(head.radius), to: head)
+            add(FlowerSnowArt.body(body.radius), to: body)
+            var lower = body.base
+            while let ball = lower {
+                add(FlowerSnowArt.buttons(ball.radius), to: ball)
+                lower = ball.base
+            }
+        }
+    }
+
+    private func add(_ parts: [SKShapeNode], to ball: FlowerSnowball) {
+        for (index, part) in parts.enumerated() {
+            part.zPosition = 0.01 * CGFloat(index + 1)
+            ball.addChild(part)
+        }
     }
 }
 
 /// Small pictures drawn once in code.
 private enum FlowerSnowArt {
-    static let lightColors: [NSColor] = [
-        NSColor(calibratedRed: 0.93, green: 0.20, blue: 0.22, alpha: 1),
-        NSColor(calibratedRed: 1.00, green: 0.76, blue: 0.20, alpha: 1),
-        NSColor(calibratedRed: 0.16, green: 0.72, blue: 0.38, alpha: 1),
-        NSColor(calibratedRed: 0.22, green: 0.52, blue: 0.98, alpha: 1),
-        NSColor(calibratedRed: 0.93, green: 0.36, blue: 0.72, alpha: 1)
-    ]
+    // Blue enough to be seen on the white inside of the panel.
+    static let farSnow = NSColor(calibratedRed: 0.80, green: 0.89, blue: 0.96, alpha: 1)
+    static let nearSnow = NSColor(calibratedRed: 0.91, green: 0.96, blue: 0.99, alpha: 1)
+    static let edge = NSColor(calibratedRed: 0.62, green: 0.76, blue: 0.88, alpha: 1)
+    private static let coal = NSColor(calibratedRed: 0.13, green: 0.14, blue: 0.18, alpha: 1)
+    private static let scarf = NSColor(calibratedRed: 0.86, green: 0.18, blue: 0.22, alpha: 1)
 
-    /// White, with a faint blue rim so it also shows on white windows.
+    // MARK: Snowman parts, for a ball of the given radius
+
+    static func face(_ r: CGFloat) -> [SKShapeNode] {
+        let eyes = [-1, 1].map { dot(x: CGFloat($0) * r * 0.32, y: r * 0.18, radius: r * 0.1) }
+        let nose = CGMutablePath()
+        nose.move(to: CGPoint(x: 0, y: r * 0.09))
+        nose.addLine(to: CGPoint(x: r * 0.62, y: -r * 0.06))
+        nose.addLine(to: CGPoint(x: 0, y: -r * 0.13))
+        nose.closeSubpath()
+        let smile = [-2, -1, 0, 1, 2].map { step -> SKShapeNode in
+            let across = CGFloat(step) * r * 0.17
+            let bend: CGFloat = across * across / r * 0.9
+            return dot(x: across, y: bend - r * 0.44, radius: r * 0.05)
+        }
+        let brim = SKShapeNode(rect: CGRect(x: -r * 0.8, y: r * 0.72, width: r * 1.6, height: r * 0.16), cornerRadius: r * 0.07)
+        let top = SKShapeNode(rect: CGRect(x: -r * 0.5, y: r * 0.84, width: r, height: r * 0.72), cornerRadius: r * 0.06)
+        let band = SKShapeNode(rect: CGRect(x: -r * 0.5, y: r * 0.88, width: r, height: r * 0.17))
+        return eyes + smile + [
+            fill(SKShapeNode(path: nose), NSColor(calibratedRed: 0.95, green: 0.50, blue: 0.13, alpha: 1)),
+            fill(top, coal), fill(band, scarf), fill(brim, coal)
+        ]
+    }
+
+    static func body(_ r: CGFloat) -> [SKShapeNode] {
+        let arms = [-1, 1].map { side -> SKShapeNode in
+            let s = CGFloat(side)
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: s * r * 0.86, y: r * 0.22))
+            path.addLine(to: CGPoint(x: s * r * 1.6, y: r * 0.72))
+            path.move(to: CGPoint(x: s * r * 1.36, y: r * 0.56))
+            path.addLine(to: CGPoint(x: s * r * 1.66, y: r * 0.46))
+            let arm = SKShapeNode(path: path)
+            arm.strokeColor = NSColor(calibratedRed: 0.43, green: 0.29, blue: 0.18, alpha: 1)
+            arm.lineWidth = max(r * 0.08, 1.2)
+            arm.lineCap = .round
+            return arm
+        }
+        let wrap = SKShapeNode(rect: CGRect(x: -r * 0.6, y: r * 0.66, width: r * 1.2, height: r * 0.2), cornerRadius: r * 0.1)
+        let tail = SKShapeNode(rect: CGRect(x: r * 0.2, y: r * 0.24, width: r * 0.22, height: r * 0.5), cornerRadius: r * 0.05)
+        return arms + buttons(r) + [fill(tail, scarf), fill(wrap, scarf)]
+    }
+
+    static func buttons(_ r: CGFloat) -> [SKShapeNode] {
+        [0.22, -0.1, -0.42].map { dot(x: 0, y: r * $0, radius: r * 0.08) }
+    }
+
+    private static func dot(x: CGFloat, y: CGFloat, radius: CGFloat) -> SKShapeNode {
+        let node = SKShapeNode(circleOfRadius: radius)
+        node.position = CGPoint(x: x, y: y)
+        return fill(node, coal)
+    }
+
+    private static func fill(_ node: SKShapeNode, _ color: NSColor) -> SKShapeNode {
+        node.fillColor = color
+        node.strokeColor = .clear
+        return node
+    }
+
+    // MARK: Textures
+
     static func flake() -> SKTexture {
         texture(20) { context, size in
-            glow(context, size, [(0, white(1)), (0.5, white(0.95)), (0.72, blue(0.55)), (1, blue(0))])
+            glow(context, size, [(0, color(0.80, 0.90, 0.98, 1)), (0.45, color(0.72, 0.85, 0.96, 0.95)), (1, blue(0))])
         }
     }
 
     static func ball() -> SKTexture {
         texture(160) { context, size in
             let circle = CGRect(x: 2, y: 2, width: size - 4, height: size - 4)
+            context.saveGState()
             context.addEllipse(in: circle)
             context.clip()
             let light = CGPoint(x: size * 0.38, y: size * 0.64)
-            if let shade = gradient([(0, white(1)), (0.6, color(0.93, 0.97, 1, 1)), (1, color(0.70, 0.81, 0.92, 1))]) {
+            if let shade = gradient([(0, white(1)), (0.5, color(0.94, 0.97, 1, 1)), (1, color(0.68, 0.81, 0.92, 1))]) {
                 context.drawRadialGradient(shade, startCenter: light, startRadius: 0,
                                            endCenter: light, endRadius: size * 0.72, options: [.drawsAfterEndLocation])
             }
-        }
-    }
-
-    static func bulb(_ tint: NSColor) -> SKTexture {
-        texture(78) { context, size in
-            let color = tint.cgColor
-            let halo = color.copy(alpha: 0.5) ?? color
-            let none = color.copy(alpha: 0) ?? color
-            glow(context, size, [(0, halo), (1, none)])
-            context.setFillColor(self.color(0.10, 0.32, 0.22, 1))
-            context.fill(CGRect(x: size * 0.43, y: size * 0.66, width: size * 0.14, height: size * 0.12))
-            context.setFillColor(color)
-            context.fillEllipse(in: CGRect(x: size * 0.36, y: size * 0.28, width: size * 0.28, height: size * 0.42))
-            context.setFillColor(white(0.6))
-            context.fillEllipse(in: CGRect(x: size * 0.42, y: size * 0.48, width: size * 0.08, height: size * 0.13))
+            context.restoreGState()
+            context.setStrokeColor(color(0.58, 0.73, 0.86, 1))
+            context.setLineWidth(3)
+            context.strokeEllipse(in: circle.insetBy(dx: 1.5, dy: 1.5))
         }
     }
 
@@ -449,35 +586,50 @@ private enum FlowerSnowArt {
     private static func blue(_ alpha: CGFloat) -> CGColor { color(0.62, 0.77, 0.92, alpha) }
 }
 
-/// Little lights along the top edge of the side panel.
+/// Little lights along the top edge of Flower, twinkling in turns.
 struct FlowerGarland: View {
     private static let colors: [Color] = [
-        Color(red: 0.98, green: 0.36, blue: 0.36), Color(red: 1.0, green: 0.80, blue: 0.30),
-        Color(red: 0.45, green: 0.90, blue: 0.55), Color(red: 0.50, green: 0.75, blue: 1.0)
+        Color(red: 1.0, green: 0.38, blue: 0.36), Color(red: 1.0, green: 0.82, blue: 0.30),
+        Color(red: 0.45, green: 0.93, blue: 0.55), Color(red: 0.52, green: 0.78, blue: 1.0)
     ]
+    @Environment(\.accessibilityReduceMotion) private var isStill
 
     var body: some View {
-        Canvas { context, size in
-            let span: CGFloat = 84
-            let count = max(Int((size.width - 24) / span), 1)
-            let width = (size.width - 24) / CGFloat(count)
-            for index in 0..<count {
-                let start = 12 + CGFloat(index) * width
-                var wire = Path()
-                wire.move(to: CGPoint(x: start, y: 2))
-                wire.addQuadCurve(to: CGPoint(x: start + width, y: 2), control: CGPoint(x: start + width / 2, y: 18))
-                context.stroke(wire, with: .color(.white.opacity(0.45)), lineWidth: 1)
-                for light in 0..<3 {
-                    let part = (CGFloat(light) + 0.5) / 3
-                    let sag = 2 * part * (1 - part) * 16
-                    let bulb = CGRect(x: start + width * part - 2.5, y: 2 + sag, width: 5, height: 7)
-                    context.fill(Path(ellipseIn: bulb),
-                                 with: .color(Self.colors[(index * 3 + light) % Self.colors.count]))
-                }
-            }
+        TimelineView(.periodic(from: .now, by: isStill ? 3600 : 0.7)) { timeline in
+            let beat = isStill ? 0 : Int(timeline.date.timeIntervalSinceReferenceDate / 0.7)
+            Canvas { context, size in draw(in: context, size: size, beat: beat) }
         }
-        .frame(height: 20)
+        .frame(height: 24)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func draw(in context: GraphicsContext, size: CGSize, beat: Int) {
+        let count = max(Int((size.width - 24) / 84), 1)
+        let width = (size.width - 24) / CGFloat(count)
+        for index in 0..<count {
+            let start = 12 + CGFloat(index) * width
+            var wire = Path()
+            wire.move(to: CGPoint(x: start, y: 2))
+            wire.addQuadCurve(to: CGPoint(x: start + width, y: 2), control: CGPoint(x: start + width / 2, y: 18))
+            context.stroke(wire, with: .color(.white.opacity(0.45)), lineWidth: 1)
+            for light in 0..<3 {
+                let part = (CGFloat(light) + 0.5) / 3
+                let sag: CGFloat = 2 * part * (1 - part) * 16
+                let center = CGPoint(x: start + width * part, y: 6 + sag)
+                let number = index * 3 + light
+                let color = Self.colors[number % Self.colors.count]
+                let isBright = isStill || (number + beat) % 3 != 0
+                if isBright {
+                    let halo = CGRect(x: center.x - 7, y: center.y - 7, width: 14, height: 14)
+                    context.fill(Path(ellipseIn: halo), with: .radialGradient(
+                        Gradient(colors: [color.opacity(0.65), color.opacity(0)]),
+                        center: center, startRadius: 0, endRadius: 7
+                    ))
+                }
+                let bulb = CGRect(x: center.x - 2.75, y: center.y - 3.75, width: 5.5, height: 7.5)
+                context.fill(Path(ellipseIn: bulb), with: .color(color.opacity(isBright ? 1 : 0.45)))
+            }
+        }
     }
 }

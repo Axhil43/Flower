@@ -139,7 +139,6 @@ final class FlowbarSideDockController: ObservableObject {
         installMouseMonitors()
         applyDimming()
         FlowbarMiniBot.shared.sync()
-        FlowerSnow.shared.sync()
         FlowbarServerHost.shared.startIfEnabled()
     }
 
@@ -189,7 +188,7 @@ final class FlowbarSideDockController: ObservableObject {
         }
         if takeFocus { panel.makeKey() }
         FlowbarMiniBot.shared.setHidden(false)
-        FlowerSnow.shared.setHidden(false)
+        FlowerSnow.shared.setRunning(true)
         FlowbarAIService.shared.warmUp()
         FlowbarDCServerStore.shared.panelDidShow()
     }
@@ -207,7 +206,10 @@ final class FlowbarSideDockController: ObservableObject {
             panel.animator().setFrame(panel.frame.offsetBy(dx: offset, dy: 0), display: true)
             panel.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
-            if self?.isVisible == false { panel.orderOut(nil) }
+            if self?.isVisible == false {
+                panel.orderOut(nil)
+                FlowerSnow.shared.setRunning(false)
+            }
         })
         FlowbarDCServerStore.shared.panelDidHide()
     }
@@ -225,7 +227,7 @@ final class FlowbarSideDockController: ObservableObject {
         dockPanel?.orderOut(nil)
         FlowbarMiniBot.shared.closePopup()
         FlowbarMiniBot.shared.setHidden(true)
-        FlowerSnow.shared.setHidden(true)
+        FlowerSnow.shared.setRunning(false)
         FlowbarVoice.shared.stop()
         FlowbarTutorEngine.shared.clear()
         FlowbarScreenAnnotator.shared.close()
@@ -253,7 +255,8 @@ final class FlowbarSideDockController: ObservableObject {
         panel.onDismiss = { [weak self] in self?.hide() }
         // The inside is white in every appearance, so its controls are light ones.
         panel.appearance = NSAppearance(named: .aqua)
-        panel.contentView = NSHostingView(rootView: FlowbarSideDockView())
+        panel.contentView = FlowerSnow.shared.wrap(NSHostingView(rootView: FlowbarSideDockView()),
+                                                   size: NSSize(width: 420, height: 740))
         dockPanel = panel
     }
 
@@ -311,7 +314,7 @@ final class FlowbarSideDockController: ObservableObject {
             report(FlowbarScreenLight.shared.isOn ? "Screen light on" : "Screen light off")
         case .snow:
             settings.snowEnabled.toggle()
-            report(settings.snowEnabled ? "Drag on the snow at the bottom of the screen to roll a ball" : "Snow off", seconds: 5)
+            report(settings.snowEnabled ? "Scroll on the snow at the bottom to roll a ball" : "Snow off", seconds: 5)
         case .christmasLights:
             settings.lightsEnabled.toggle()
             report(settings.lightsEnabled ? "Christmas lights on" : "Christmas lights off")
