@@ -59,6 +59,7 @@ final class FlowbarScreenAnnotator {
         let index = NSScreen.screens.firstIndex(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? 0
         let wasVisible = FlowbarSideDockController.shared.isVisible
         if wasVisible { FlowbarSideDockController.shared.hide() }
+        FlowbarMiniBot.shared.setHidden(true)
         FlowbarDimmingController.shared.suspend()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
@@ -73,6 +74,7 @@ final class FlowbarScreenAnnotator {
             capturing = false
             try? FileManager.default.removeItem(at: tempURL)
             FlowbarDimmingController.shared.resume()
+            FlowbarMiniBot.shared.setHidden(false)
         }
 
         let process = Process()

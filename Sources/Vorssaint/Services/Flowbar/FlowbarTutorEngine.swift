@@ -81,7 +81,7 @@ final class FlowbarTutorEngine: ObservableObject {
         let settings = FlowbarSettings.shared
         let chosen = FlowbarAIService.shared.activeProvider
         if chosen != .group, settings.hasKey(for: chosen) { return chosen }
-        return [FlowbarAIProvider.claude, .gpt, .gemini, .local].first { settings.hasKey(for: $0) }
+        return [FlowbarAIProvider.claude, .gpt, .gemini, .local, .custom].first { settings.hasKey(for: $0) }
     }
 
     @MainActor
@@ -89,7 +89,7 @@ final class FlowbarTutorEngine: ObservableObject {
         guard !isWorking else { return }
         errorText = nil
         guard let provider else {
-            errorText = "Add an API key, or turn on Flower AI, in Settings first."
+            errorText = "Set up an AI in Settings first."
             return
         }
         guard CGPreflightScreenCaptureAccess() else {

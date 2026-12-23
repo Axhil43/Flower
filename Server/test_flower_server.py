@@ -114,6 +114,33 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.call(path)[0], 401)
         self.assertEqual(self.call(path, token=token)[1]["attachment"], "aGk=")
 
+    def test_direct_messages_stay_between_two_people(self):
+        sam, ana, eve = self.member("Sam"), self.member("Ana"), self.member("Eve")
+        to = lambda person: "@" + person["member_id"]
+        status, sent = self.call("messages", {"channel": to(ana), "text": "hi", "attachment": "aW1n"}, sam["token"])
+        self.assertEqual(status, 201)
+        read = lambda channel, who: self.call("messages?channel=" + channel, token=who["token"])
+        for channel, who in ((to(ana), sam), (to(sam), ana)):
+            messages = read(channel, who)[1]["messages"]
+            self.assertEqual([(m["text"], m["author"], m["channel"]) for m in messages], [("hi", "Sam", channel)])
+        for person in (sam, ana):
+            self.assertEqual(read(to(person), eve)[1]["messages"], [])
+        ids = sorted((sam["member_id"], ana["member_id"]))
+        self.assertEqual(read("dm:%s:%s" % tuple(ids), eve)[0], 404)
+        self.assertEqual(self.call("messages", {"channel": "dm:%s:%s" % tuple(ids), "text": "x"}, eve["token"])[0], 404)
+        self.assertEqual(self.call("channels", {"name": "dm:a:b", "topic": ""}, eve["token"])[0], 400)
+        picture = "attachment?id=" + sent["id"]
+        self.assertEqual(self.call(picture, token=ana["token"])[0], 200)
+        self.assertEqual(self.call(picture, token=eve["token"])[0], 404)
+        self.assertEqual(read(to(eve), eve)[0], 404)
+        self.store.set_status(ana["member_id"], "revoked")
+        self.assertEqual(read(to(ana), sam)[0], 404)
+
+    def test_pending_people_are_not_listed(self):
+        sam, _ = self.member("Sam"), self.member("Eve", approve=False)
+        names = [c["topic"] for c in self.call("channels", token=sam["token"])[1]["channels"]]
+        self.assertNotIn("Eve", names)
+
     def test_secrets_are_hashed_and_private(self):
         token = self.member()["token"]
         with open(self.store.path, "rb") as handle:

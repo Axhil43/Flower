@@ -34,6 +34,10 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
     case gpt
     case gemini
     case local
+    case custom
+
+    /// Models that belong to the user, and so may be taught by them.
+    var isOwn: Bool { self == .local || self == .custom }
 
     var id: String { rawValue }
 
@@ -44,6 +48,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .gpt: return "GPT"
         case .gemini: return "Gemini"
         case .local: return "Flower AI"
+        case .custom: return "My AI"
         }
     }
 
@@ -53,7 +58,8 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "Claude"
         case .gpt: return "GPT"
         case .gemini: return "Gemini"
-        case .local: return "Local"
+        case .local: return "Flower AI"
+        case .custom: return "My AI"
         }
     }
 
@@ -64,6 +70,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .gpt: return "OpenAI analysis, coding & tutoring"
         case .gemini: return "Google multimodal & fast synthesis"
         case .local: return "Free and on this Mac, using Ollama. No API key."
+        case .custom: return "Your own model or any OpenAI-compatible service"
         }
     }
 
@@ -73,7 +80,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "FlowbarClaude"
         case .gpt: return "FlowbarChatGPT"
         case .gemini: return "FlowbarGemini"
-        case .local: return nil
+        case .local, .custom: return nil
         }
     }
 
@@ -84,6 +91,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .gpt: return "brain.head.profile"
         case .gemini: return "atom"
         case .local: return "camera.macro"
+        case .custom: return "cpu"
         }
     }
 
@@ -93,7 +101,8 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return Color(red: 0.88, green: 0.49, blue: 0.30)
         case .gpt: return Color(red: 0.16, green: 0.72, blue: 0.56)
         case .gemini: return Color(red: 0.35, green: 0.56, blue: 1.0)
-        case .local: return Color(red: 0.86, green: 0.42, blue: 0.72)
+        case .local: return Color(red: 0.95, green: 0.47, blue: 0.62)
+        case .custom: return Color(red: 0.62, green: 0.50, blue: 0.95)
         }
     }
 }
@@ -104,6 +113,7 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
     case teach
     case server
     case tutors
+    case tools
     case apps
     case keys
 
@@ -116,6 +126,7 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         case .teach: return "Teach"
         case .server: return "Team"
         case .tutors: return "Tutors"
+        case .tools: return "Tools"
         case .apps: return "Apps"
         case .keys: return "Settings"
         }
@@ -128,6 +139,7 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         case .teach: return "lightbulb.fill"
         case .server: return "number.square.fill"
         case .tutors: return "graduationcap.fill"
+        case .tools: return "wrench.and.screwdriver.fill"
         case .apps: return "square.grid.2x2.fill"
         case .keys: return "gearshape.fill"
         }
@@ -242,6 +254,9 @@ struct FlowbarDCChannel: Identifiable, Codable, Equatable {
     var topic: String
     var symbol: String
 
+    /// "@Sam" for direct messages, "#general" for channels.
+    var title: String { (symbol == "at" ? "@" : "#") + name }
+
     static let defaults: [FlowbarDCChannel] = [
         FlowbarDCChannel(id: "general", name: "general", topic: "Main discussion for everyone", symbol: "bubble.left.and.text.bubble.right"),
         FlowbarDCChannel(id: "research-and-dev", name: "research-and-dev", topic: "Multi-model debates, notes, and synthesis", symbol: "flask.fill"),
@@ -340,6 +355,11 @@ final class FlowbarSettings: ObservableObject {
         static let localEnabled = "flowbar2.local.enabled"
         static let localModel = "flowbar2.model.local"
         static let miniBot = "flowbar2.miniBot"
+        static let customURL = "flowbar2.custom.url"
+        static let customModel = "flowbar2.model.custom"
+        static let customKey = "flowbar2.apiKey.custom"
+        static let haptics = "flowbar2.haptics"
+        static let worldClocks = "flowbar2.worldClocks"
     }
 
     @Published var dockEdge: FlowbarDockEdge {
@@ -409,6 +429,21 @@ final class FlowbarSettings: ObservableObject {
     @Published var localModel: String {
         didSet { d.set(localModel, forKey: Key.localModel) }
     }
+    @Published var customURL: String {
+        didSet { d.set(customURL, forKey: Key.customURL) }
+    }
+    @Published var customModel: String {
+        didSet { d.set(customModel, forKey: Key.customModel) }
+    }
+    @Published var customAPIKey: String {
+        didSet { FlowbarKeychain.setString(customAPIKey, for: Key.customKey) }
+    }
+    @Published var hapticsEnabled: Bool {
+        didSet { d.set(hapticsEnabled, forKey: Key.haptics) }
+    }
+    @Published var worldClocks: [String] {
+        didSet { d.set(worldClocks, forKey: Key.worldClocks) }
+    }
     @Published var miniBotEnabled: Bool {
         didSet {
             d.set(miniBotEnabled, forKey: Key.miniBot)
@@ -426,15 +461,23 @@ final class FlowbarSettings: ObservableObject {
         case .gpt: return !openAIAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .gemini: return !geminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .local: return localEnabled
-        case .group: return [FlowbarAIProvider.claude, .gpt, .gemini, .local].contains { hasKey(for: $0) }
+        case .custom:
+            return FlowbarServerClient.url(from: customURL) != nil
+                && !customModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .group: return [FlowbarAIProvider.claude, .gpt, .gemini, .local, .custom].contains { hasKey(for: $0) }
         }
     }
 
     var configuredModelCount: Int {
-        [FlowbarAIProvider.claude, .gpt, .gemini, .local].filter { hasKey(for: $0) }.count
+        [FlowbarAIProvider.claude, .gpt, .gemini, .local, .custom].filter { hasKey(for: $0) }.count
     }
 
     private init() {
+        self.customURL = d.string(forKey: Key.customURL) ?? ""
+        self.customModel = d.string(forKey: Key.customModel) ?? ""
+        self.customAPIKey = FlowbarKeychain.string(Key.customKey)
+        self.hapticsEnabled = d.object(forKey: Key.haptics) == nil ? true : d.bool(forKey: Key.haptics)
+        self.worldClocks = d.stringArray(forKey: Key.worldClocks) ?? ["America/New_York", "Europe/London", "Asia/Tokyo"]
         self.localEnabled = d.bool(forKey: Key.localEnabled)
         self.localModel = d.string(forKey: Key.localModel) ?? "gemma3"
         self.miniBotEnabled = d.object(forKey: Key.miniBot) == nil ? true : d.bool(forKey: Key.miniBot)

@@ -3,285 +3,179 @@
 
 import SwiftUI
 
+/// The main chat: a greeting with starting points, then the conversation.
 struct FlowbarAIChatView: View {
     @ObservedObject private var ai = FlowbarAIService.shared
     @ObservedObject private var settings = FlowbarSettings.shared
     @ObservedObject private var dock = FlowbarSideDockController.shared
     @State private var draft = ""
-    @State private var copiedID: UUID?
+    /// The answer being corrected, if any.
+    @State private var lesson: FlowbarTrainingExample?
 
-    private var currentMessages: [FlowbarChatMessage] {
-        ai.messages(for: ai.activeProvider)
+    private struct Starter: Identifiable {
+        let tutor: String
+        let title: String
+        let symbol: String
+        /// Put in the message box to finish. Nil looks at the screen instead.
+        let opening: String?
+        var id: String { tutor }
     }
+
+    private static let starters = [
+        Starter(tutor: "Screen Explainer", title: "Explain my screen", symbol: "viewfinder", opening: nil),
+        Starter(tutor: "Study Tutor", title: "Help me study", symbol: "graduationcap", opening: "Help me understand "),
+        Starter(tutor: "Code Reviewer", title: "Review my code", symbol: "chevron.left.forwardslash.chevron.right",
+                opening: "Review this code: "),
+        Starter(tutor: "Exam Coach", title: "Quiz me", symbol: "checklist", opening: "Quiz me on "),
+        Starter(tutor: "Task Planner", title: "Plan my day", symbol: "calendar", opening: "Help me plan "),
+        Starter(tutor: "Research Analyst", title: "Research a topic", symbol: "magnifyingglass", opening: "Research ")
+    ]
+
+    private var messages: [FlowbarChatMessage] { ai.messages(for: ai.activeProvider) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            FlowerSegments(
-                options: FlowbarAIProvider.allCases.map { (value: $0, label: $0.shortName) },
-                selection: ai.activeProvider,
-                tint: ai.activeProvider.accentColor
-            ) { ai.activeProvider = $0 }
-            .padding(.horizontal, FlowerStyle.pad)
-            .padding(.bottom, 8)
+        VStack(spacing: 10) {
+            toolbar
+            if messages.isEmpty {
+                home
+            } else {
+                FlowerMessageList(messages: messages, teach: beginTeaching)
+            }
+            if lesson != nil { lessonEditor }
+            FlowerComposer(draft: $draft) { ai.submit(&draft) }
+        }
+        .padding(.horizontal, FlowerStyle.pad)
+        .padding(.bottom, 10)
+    }
 
-            // Active Tutor / Agent Bar + Group Debate toggle
-            HStack(spacing: 6) {
-                Menu {
-                    ForEach(settings.allTutors) { tutor in
-                        Button {
-                            ai.activeTutor = tutor
-                        } label: {
-                            Label(tutor.name, systemImage: tutor.sfSymbol)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: ai.activeTutor.sfSymbol)
-                            .font(.system(size: 10))
-                            .foregroundStyle(ai.activeTutor.accentColor)
-                        Text(ai.activeTutor.name)
-                            .font(.system(size: 10, weight: .semibold))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(FlowerStyle.fill, in: Capsule())
+    private var toolbar: some View {
+        HStack(spacing: 6) {
+            Menu {
+                ForEach(settings.allTutors) { tutor in
+                    Button(tutor.name) { ai.activeTutor = tutor }
                 }
-                .menuStyle(.borderlessButton)
+            } label: {
+                Text(ai.activeTutor.name)
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Choose a tutor")
 
-                if ai.activeProvider == .group {
-                    Toggle(isOn: $settings.groupDebateSynthesis) {
-                        Text("Synthesize")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
+            if ai.activeProvider == .group {
+                Toggle("Summarize together", isOn: $settings.groupDebateSynthesis)
                     .toggleStyle(.checkbox)
-                    .controlSize(.mini)
+                    .font(.system(size: 11))
+            }
+            Spacer()
+            FlowerIconButton(symbol: "square.and.pencil", help: "New chat") {
+                ai.clear(provider: ai.activeProvider)
+            }
+        }
+    }
+
+    private var home: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                FlowerBotFace(size: 92, mood: ai.isBusy ? .thinking : .idle)
+                    .padding(.top, 22)
+                VStack(spacing: 4) {
+                    Text(greeting)
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(LinearGradient(
+                            colors: [Color(red: 0.95, green: 0.47, blue: 0.62), FlowerStyle.accent],
+                            startPoint: .leading, endPoint: .trailing
+                        ))
+                    Text("What should we work on?")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
                 }
 
+                if !settings.hasKey(for: ai.activeProvider) {
+                    HStack {
+                        Text("\(ai.activeProvider.displayName) is not set up yet.")
+                            .font(.system(size: 11))
+                        Spacer()
+                        Button("Set up") { dock.selectedTab = .keys }
+                            .controlSize(.small)
+                    }
+                    .flowerCard()
+                }
+
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(Self.starters) { starter in
+                        Button { begin(starter) } label: {
+                            HStack(spacing: 9) {
+                                Image(systemName: starter.symbol)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(FlowerStyle.accent)
+                                    .frame(width: 18)
+                                Text(starter.title)
+                                    .font(.system(size: 12, weight: .medium))
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.vertical, 4)
+                            .flowerCard()
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var greeting: String {
+        let first = NSFullUserName().split(separator: " ").first.map(String.init) ?? ""
+        return first.isEmpty ? "Hello" : "Hello, \(first)"
+    }
+
+    private func begin(_ starter: Starter) {
+        FlowerHaptics.tap()
+        if let tutor = FlowbarTutorAgent.builtIn.first(where: { $0.name == starter.tutor }) {
+            ai.activeTutor = tutor
+        }
+        if let opening = starter.opening {
+            draft = opening
+        } else {
+            dock.run(.explain(""))
+        }
+    }
+
+    // MARK: - Teaching the user's own AI
+
+    private func beginTeaching(_ message: FlowbarChatMessage) {
+        guard let index = messages.firstIndex(where: { $0.id == message.id }),
+              let question = messages[..<index].last(where: { $0.role == "user" }) else { return }
+        lesson = FlowbarTrainingExample(question: question.text, answer: message.text)
+    }
+
+    private var lessonEditor: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Teach a better answer")
+                .font(.system(size: 12, weight: .semibold))
+            Text(verbatim: lesson?.question ?? "")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            TextEditor(text: Binding(get: { lesson?.answer ?? "" }, set: { lesson?.answer = $0 }))
+                .font(.system(size: 12))
+                .scrollContentBackground(.hidden)
+                .frame(height: 90)
+                .flowerCard(padding: 4)
+            HStack {
                 Spacer()
-
-                Button {
-                    ai.clear(provider: ai.activeProvider)
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+                Button("Cancel") { lesson = nil }
+                Button("Teach") {
+                    if let lesson { FlowbarTraining.shared.add(question: lesson.question, answer: lesson.answer) }
+                    lesson = nil
+                    FlowerHaptics.step()
                 }
-                .buttonStyle(.plain)
-                .help("Clear chat")
+                .buttonStyle(.borderedProminent)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
-
-            // Message Feed
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        if currentMessages.isEmpty {
-                            VStack(spacing: 8) {
-                                Image(systemName: ai.activeProvider.sfSymbol)
-                                    .font(.system(size: 28))
-                                    .foregroundStyle(ai.activeProvider.accentColor.opacity(0.8))
-                                Text(ai.activeProvider.displayName)
-                                    .font(.system(size: 14, weight: .bold))
-                                Text(ai.activeProvider.subtitle)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-                                if !settings.hasKey(for: ai.activeProvider) {
-                                    Button("Add API Key") {
-                                        dock.selectedTab = .keys
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .controlSize(.small)
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 54)
-                        }
-
-                        ForEach(currentMessages) { msg in
-                            messageBubble(msg)
-                                .id(msg.id)
-                        }
-
-                        if let status = ai.statusLine {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.mini)
-                                Text(status)
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, 4)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                }
-                .onChange(of: currentMessages.count) { _, _ in
-                    if let last = currentMessages.last {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            proxy.scrollTo(last.id, anchor: .bottom)
-                        }
-                    }
-                }
-            }
-
-            // Attached Screenshot Preview
-            if let img = ai.pendingAttachmentPreview {
-                HStack(spacing: 8) {
-                    Image(nsImage: img)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 48, height: 34)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                    Text("Annotated screenshot attached")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button {
-                        ai.clearAttachment()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(FlowerStyle.fill)
-            }
-
-            // Composer
-            HStack(alignment: .bottom, spacing: 6) {
-                Button {
-                    FlowbarScreenAnnotator.shared.beginCaptureAndAnnotate()
-                } label: {
-                    Image(systemName: "camera.viewfinder")
-                        .font(.system(size: 13))
-                        .frame(width: 30, height: 30)
-                        .background(FlowerStyle.fill, in: RoundedRectangle(cornerRadius: 8))
-                }
-                .buttonStyle(.plain)
-                .help("Annotate screen & attach")
-
-                TextField("Ask \(ai.activeProvider.displayName), or type /help", text: $draft, axis: .vertical)
-                    .lineLimit(1...5)
-                    .flowerField()
-                    .onSubmit { submit() }
-
-                Button {
-                    submit()
-                } label: {
-                    Image(systemName: ai.isBusy ? "hourglass" : "arrow.up.circle.fill")
-                        .font(.system(size: 22))
-                        .foregroundStyle(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || ai.isBusy ? Color.secondary : ai.activeProvider.accentColor)
-                }
-                .buttonStyle(.plain)
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || ai.isBusy)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .controlSize(.small)
         }
-    }
-
-    private func messageBubble(_ msg: FlowbarChatMessage) -> some View {
-        let isUser = msg.role == "user"
-        return VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                if !isUser {
-                    Circle()
-                        .fill(msg.provider.accentColor)
-                        .frame(width: 6, height: 6)
-                }
-                Text(msg.senderName)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(isUser ? .secondary : msg.provider.accentColor)
-                if let agent = msg.agentName {
-                    Text("· \(agent)")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if let b64 = msg.attachmentBase64PNG,
-               let data = Data(base64Encoded: b64),
-               let img = NSImage(data: data) {
-                Image(nsImage: img)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxHeight: 130)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-
-            Text(LocalizedStringKey(msg.text))
-                .font(.system(size: 11.5))
-                .textSelection(.enabled)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(
-                    isUser
-                        ? Color.accentColor.opacity(0.24)
-                        : FlowerStyle.fill,
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(isUser ? Color.accentColor.opacity(0.35) : msg.provider.accentColor.opacity(0.2), lineWidth: 1)
-                )
-
-            if !isUser {
-                HStack(spacing: 8) {
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(msg.text, forType: .string)
-                        copiedID = msg.id
-                    } label: {
-                        Label(copiedID == msg.id ? "Copied" : "Copy", systemImage: copiedID == msg.id ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        let targetChannel = msg.provider == .claude ? "claude-lab"
-                            : msg.provider == .gpt ? "gpt-lab"
-                            : msg.provider == .gemini ? "gemini-lab"
-                            : "research-and-dev"
-                        FlowbarDCServerStore.shared.post(
-                            channelId: targetChannel,
-                            author: msg.senderName,
-                            roleTag: msg.provider.shortName,
-                            text: msg.text,
-                            attachmentBase64PNG: msg.attachmentBase64PNG
-                        )
-                        dock.selectedTab = .server
-                    } label: {
-                        Label("Send to Server", systemImage: "paperplane")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
-    }
-
-    private func submit() {
-        let prompt = draft
-        if let command = FlowbarCommand.parse(prompt) {
-            draft = ""
-            dock.run(command)
-            return
-        }
-        guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !ai.isBusy else { return }
-        draft = ""
-        let target = ai.activeProvider
-        Task {
-            await ai.send(prompt: prompt, to: target)
-        }
+        .flowerCard()
     }
 }

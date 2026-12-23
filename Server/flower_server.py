@@ -35,7 +35,7 @@ from urllib.parse import parse_qs, urlparse
 
 MAX_BODY = 6 * 1024 * 1024
 MAX_TEXT = 20_000
-ROLES = {"You", "Claude", "GPT", "Gemini", "R&D"}
+ROLES = {"You", "Claude", "GPT", "Gemini", "R&D", "Flower AI", "My AI"}
 CHANNEL = re.compile(r"^[a-z0-9-]{1,40}$")
 DEFAULT_CHANNELS = [
     ("general", "Main discussion for everyone"),
@@ -101,6 +101,22 @@ class Store:
             return db.execute(
                 "SELECT id, name, status FROM members WHERE token = ?", (digest(token),)
             ).fetchone()
+
+    def room(self, member, channel):
+        """The stored name of a channel this member may use, or None.
+
+        "@ID" means direct messages with that member. It is stored under both
+        IDs, which a client cannot name itself, so nobody else can ask for it.
+        """
+        with self.open() as db:
+            if channel.startswith("@"):
+                other = channel[1:]
+                known = db.execute(
+                    "SELECT 1 FROM members WHERE id = ? AND status = 'approved'", (other,)
+                ).fetchone()
+                return "dm:%s:%s" % tuple(sorted((member, other))) if known and other != member else None
+            known = db.execute("SELECT 1 FROM channels WHERE name = ?", (channel,)).fetchone()
+            return channel if known else None
 
     def set_status(self, member, status):
         with self.open() as db:
@@ -246,10 +262,14 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {"member_id": member[0], "name": member[1], "status": member[2]})
 
     def get_v1_channels(self, query):
-        self.authorize()
+        member = self.authorize()
         with self.server.store.open() as db:
             rows = db.execute("SELECT name, topic FROM channels ORDER BY rowid").fetchall()
-        self.reply(200, {"channels": [{"name": n, "topic": t} for n, t in rows]})
+            people = db.execute(
+                "SELECT '@' || id, name FROM members WHERE status = 'approved' AND id != ? ORDER BY created",
+                (member[0],),
+            ).fetchall()
+        self.reply(200, {"channels": [{"name": n, "topic": t} for n, t in rows + people]})
 
     def post_v1_channels(self, query):
         self.authorize()
@@ -263,27 +283,32 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(201, {"name": name})
 
     def get_v1_messages(self, query):
-        self.authorize()
+        member = self.authorize()
         channel = query.get("channel", [""])[0]
+        room = self.server.store.room(member[0], channel)
+        if room is None:
+            raise Refused(404, "No such channel")
         with self.server.store.open() as db:
             rows = db.execute(
                 "SELECT seq, id, channel, author, role, text, attachment IS NOT NULL, ts FROM messages "
                 "WHERE channel = ? ORDER BY seq DESC LIMIT 100",
-                (channel,),
+                (room,),
             ).fetchall()
         keys = ("seq", "id", "channel", "author", "role", "text", "has_attachment", "ts")
         messages = [dict(zip(keys, row)) for row in reversed(rows)]
         for message in messages:
             message["has_attachment"] = bool(message["has_attachment"])
+            message["channel"] = channel
         self.reply(200, {"messages": messages})
 
     def get_v1_attachment(self, query):
-        self.authorize()
+        member = self.authorize()
         with self.server.store.open() as db:
             row = db.execute(
-                "SELECT attachment FROM messages WHERE id = ?", (query.get("id", [""])[0],)
+                "SELECT attachment, channel FROM messages WHERE id = ?", (query.get("id", [""])[0],)
             ).fetchone()
-        if not row or row[0] is None:
+        private = bool(row) and row[1].startswith("dm:")
+        if not row or row[0] is None or (private and member[0] not in row[1].split(":")[1:]):
             raise Refused(404, "No attachment")
         self.reply(200, {"attachment": row[0]})
 
@@ -300,15 +325,16 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(400, "Invalid attachment")
         if not text.strip() and not attachment:
             raise Refused(400, "Empty message")
+        room = self.server.store.room(member[0], channel)
+        if room is None:
+            raise Refused(404, "No such channel")
         with self.server.store.open() as db:
-            if not db.execute("SELECT 1 FROM channels WHERE name = ?", (channel,)).fetchone():
-                raise Refused(404, "No such channel")
             # The author is always the signed-in member, never what the client claims.
             identifier = str(uuid.uuid4())
             db.execute(
                 "INSERT INTO messages(id, channel, author, role, text, attachment, ts) "
                 "VALUES(?, ?, ?, ?, ?, ?, ?)",
-                (identifier, channel, member[1], role, text, attachment or None, time.time()),
+                (identifier, room, member[1], role, text, attachment or None, time.time()),
             )
         self.reply(201, {"id": identifier})
 

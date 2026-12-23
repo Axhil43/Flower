@@ -22,6 +22,7 @@ struct FlowbarSideDockView: View {
                 case .teach: FlowbarTeachView()
                 case .server: FlowbarDCServerView()
                 case .tutors: FlowbarTutorsView()
+                case .tools: FlowbarToolsView()
                 case .apps: FlowbarQuickAppsView()
                 case .keys: FlowbarSettingsView()
                 }
@@ -50,7 +51,7 @@ struct FlowbarSideDockView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Flower")
                     .font(.system(size: 15, weight: .semibold))
-                Text("\(settings.configuredModelCount) of 4 models connected")
+                Text("\(settings.configuredModelCount) AI models connected")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -162,6 +163,7 @@ struct FlowbarSideDockView: View {
                 .controlSize(.small)
                 .tint(FlowerStyle.accent)
                 .accessibilityLabel(title)
+                .onChange(of: Int((value.wrappedValue * 4).rounded(.down))) { _, _ in FlowerHaptics.step() }
             Text("\(Int((value.wrappedValue * 100).rounded()))%")
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.secondary)

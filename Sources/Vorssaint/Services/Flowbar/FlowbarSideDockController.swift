@@ -105,7 +105,8 @@ final class FlowbarSideDockController: ObservableObject {
     private static let signature = OSType(0x4642_3230) // 'FB20'
 
     @Published private(set) var isVisible = false
-    @Published var selectedTab: FlowbarSideTab = .map
+    @Published var selectedTab: FlowbarSideTab = .chat
+    @Published var selectedTool: FlowbarTool = .calculator
     @Published private(set) var activeEdge: FlowbarDockEdge = .right
     @Published private(set) var failedShortcuts: [FlowbarShortcut] = []
     @Published private(set) var commandFeedback: String?
@@ -265,6 +266,12 @@ final class FlowbarSideDockController: ObservableObject {
                 FlowbarAIService.shared.activeTutor = tutor
             }
             report("\(mode.label) mode")
+        case .light:
+            FlowbarScreenLight.shared.toggle()
+            report(FlowbarScreenLight.shared.isOn ? "Screen light on" : "Screen light off")
+        case .tool(let tool):
+            selectedTool = tool
+            show(tab: .tools)
         case .explain(let question):
             show(tab: .teach)
             Task { await FlowbarTutorEngine.shared.explain(question) }

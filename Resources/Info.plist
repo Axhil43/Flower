@@ -73,7 +73,14 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Vorssaint uses Bluetooth only to read the battery level of connected peripherals. Nothing leaves your Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Vorssaint uses your microphone only when you turn it on for an audio-only or screen recording. You choose whether to share the recording. Creating a temporary link uploads the video with the audio you keep.</string>
+	<string>Vorssaint uses your microphone only when you turn it on for an audio-only or screen recording. You choose whether to share the recording. Creating a temporary link uploads the video with the audio you keep. It also listens while you speak a message to Flower, after you press the microphone button.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Vorssaint turns what you say into text when you press the microphone button in Flower. If your language cannot be recognized on this Mac, Apple receives the audio.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Show your upcoming appointments in the notch. Calendar events stay on this Mac.</string>
 	<key>NSCameraUsageDescription</key>

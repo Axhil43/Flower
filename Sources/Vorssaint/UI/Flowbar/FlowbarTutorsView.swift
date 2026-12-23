@@ -48,7 +48,7 @@ struct FlowbarTutorsView: View {
                                 Text(p.displayName).tag(p)
                             }
                         }
-                        .pickerStyle(.segmented)
+                        .pickerStyle(.menu)
                         .controlSize(.small)
                         TextField("System instructions...", text: $newPrompt, axis: .vertical)
                             .textFieldStyle(.roundedBorder)

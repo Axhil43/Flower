@@ -22,3 +22,6 @@
 "NSNetworkVolumesUsageDescription" = "Vorssaint uspořádává potvrzené stažené soubory z WhatsAppu do cílové složky, kterou výslovně vyberete. Čištění také hledá zapomenuté snímky obrazovky, pokud je sem ukládáte.";
 "NSRemovableVolumesUsageDescription" = "Vorssaint uspořádává potvrzené stažené soubory z WhatsAppu do cílové složky, kterou výslovně vyberete. Čištění také hledá zapomenuté snímky obrazovky, pokud je sem ukládáte.";
 "NSCalendarsFullAccessUsageDescription" = "Zobrazuje nadcházející schůzky ve výřezu obrazovky. Události kalendáře zůstávají na tomto Macu.";
+
+/* macOS Speech Recognition permission prompt. */
+"NSSpeechRecognitionUsageDescription" = "Vorssaint převádí na text to, co řeknete po stisknutí tlačítka mikrofonu ve Flower. Pokud váš jazyk nelze rozpoznat na tomto Macu, zvuk obdrží Apple.";

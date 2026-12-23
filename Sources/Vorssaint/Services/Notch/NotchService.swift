@@ -930,7 +930,7 @@ final class NotchService: ObservableObject {
 
     var pageExpandedSize: CGSize {
         if showingSections {
-            return geometry.sectionPickerSize(count: filteredSections.count)
+            return geometry.sectionPickerSize(count: galleryTileCount)
         }
         let musicExtras = NotchLyricsSupport.isEnabled() || NotchQueueSupport.isEnabled()
         let launcher = QuickLauncherService.shared
@@ -1955,6 +1955,11 @@ final class NotchService: ObservableObject {
         }
     }
 
+    /// The island's own sections and Flower's tiles after them.
+    private var galleryTileCount: Int {
+        filteredSections.count + FlowbarNotchTile.matching(sectionQuery).count
+    }
+
     func searchSections(_ query: String) {
         guard sectionQuery != query else { return }
         mutatePresentation {
@@ -1978,7 +1983,7 @@ final class NotchService: ObservableObject {
     }
 
     private var sectionRowLimits: (rows: Int, visible: Int) {
-        let count = filteredSections.count
+        let count = galleryTileCount
         return (NotchSectionPaging.rows(count: count, columns: geometry.sectionColumns), geometry.sectionRows(count: count))
     }
 

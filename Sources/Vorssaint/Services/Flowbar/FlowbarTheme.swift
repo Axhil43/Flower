@@ -44,7 +44,10 @@ struct FlowerIconButton: View {
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            FlowerHaptics.tap()
+            action()
+        } label: {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))
                 .frame(width: 28, height: 28)
@@ -74,6 +77,7 @@ struct FlowerSegments<Value: Hashable>: View {
             ForEach(options, id: \.value) { option in
                 let selected = selection == option.value
                 Button {
+                    if !selected { FlowerHaptics.tap() }
                     select(option.value)
                 } label: {
                     Text(option.label)

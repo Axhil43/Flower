@@ -15,7 +15,11 @@ struct NotchSectionsView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
-    private var sections: [NotchModule] { service.filteredSections }
+    /// The island's own sections, then Flower's tiles.
+    private var sections: [NotchGalleryTile] {
+        service.filteredSections.map(NotchGalleryTile.module)
+            + FlowbarNotchTile.matching(service.sectionQuery).map(NotchGalleryTile.flower)
+    }
     private static let pitch = NotchLayout.sectionTileHeight + NotchLayout.sectionSpacing
 
     var body: some View {
@@ -31,7 +35,7 @@ struct NotchSectionsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onChange(of: sections) { _, visible in
+        .onChange(of: service.filteredSections) { _, visible in
             if !visible.contains(where: { $0 == service.highlightedSection }) {
                 service.highlightedSection = visible.first
             }
@@ -52,7 +56,10 @@ struct NotchSectionsView: View {
                         ForEach(0..<columns, id: \.self) { column in
                             let index = row * columns + column
                             if index < sections.count {
-                                tile(sections[index], visible: shown.contains(row))
+                                switch sections[index] {
+                                case .module(let module): tile(module, visible: shown.contains(row))
+                                case .flower(let extra): flowerTile(extra)
+                                }
                             } else {
                                 Color.clear.frame(maxWidth: .infinity).frame(height: NotchLayout.sectionTileHeight)
                             }
@@ -147,6 +154,44 @@ struct NotchSectionsView: View {
         .help(visible ? module.title(l10n.language) + "  ⌥⌘" + module.shortcutKey.uppercased() : "")
     }
 
+    private func flowerTile(_ extra: FlowbarNotchTile) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return Button {
+            service.collapse()
+            extra.open()
+        } label: {
+            VStack(spacing: 8) {
+                if let name = extra.iconName, let image = FlowbarIconLoader.image(named: name) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 26, height: 26)
+                } else {
+                    Image(systemName: extra.symbol)
+                        .font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 26, height: 26)
+                }
+                Text(extra.title)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity)
+            .frame(height: NotchLayout.sectionTileHeight)
+            .background(.white.opacity(0.045), in: shape)
+            .overlay {
+                shape.strokeBorder(.white.opacity(contrast == .increased ? 0.4 : 0.04), lineWidth: 1)
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(NotchButtonStyle(cornerRadius: 16, lifts: false))
+        .accessibilityLabel(extra.title)
+        .accessibilityIdentifier("notch.flower.\(extra.id)")
+    }
+
     private func tint(for module: NotchModule) -> Color {
         switch module {
         case .music: return .pink
@@ -155,6 +200,11 @@ struct NotchSectionsView: View {
         default: return .white.opacity(0.85)
         }
     }
+}
+
+private enum NotchGalleryTile {
+    case module(NotchModule)
+    case flower(FlowbarNotchTile)
 }
 
 /// The gallery's search lives in the header as a magnifier: the field

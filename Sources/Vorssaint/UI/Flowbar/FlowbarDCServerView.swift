@@ -128,7 +128,7 @@ struct FlowbarDCServerView: View {
                                 store.selectedChannelId = channel.id
                                 store.refreshTeam()
                             } label: {
-                                Text("# \(channel.name)")
+                                Text(verbatim: channel.title)
                                     .font(.system(size: 11, weight: selected ? .semibold : .regular))
                                     .foregroundStyle(selected ? Color.primary : Color.secondary)
                                     .padding(.horizontal, 9)
@@ -162,7 +162,7 @@ struct FlowbarDCServerView: View {
                 .padding(.horizontal, FlowerStyle.pad)
             }
 
-            TextField("Search #\(store.selectedChannel.name)", text: $search)
+            TextField("Search \(store.selectedChannel.title)", text: $search)
                 .flowerField()
                 .padding(.horizontal, FlowerStyle.pad)
 
@@ -197,7 +197,7 @@ struct FlowbarDCServerView: View {
             }
 
             HStack(spacing: 6) {
-                TextField("Message #\(store.selectedChannel.name)", text: $composer)
+                TextField("Message \(store.selectedChannel.title)", text: $composer)
                     .flowerField()
                     .onSubmit { post() }
                 FlowerIconButton(symbol: "paperplane.fill", help: "Send", active: !composer.isEmpty) { post() }

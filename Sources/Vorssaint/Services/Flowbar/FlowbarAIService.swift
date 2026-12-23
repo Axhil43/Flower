@@ -15,9 +15,12 @@ final class FlowbarAIService: ObservableObject {
         .claude: [],
         .gpt: [],
         .gemini: [],
-        .local: []
+        .local: [],
+        .custom: []
     ]
-    @Published var activeProvider: FlowbarAIProvider = .group
+    @Published var activeProvider: FlowbarAIProvider {
+        didSet { UserDefaults.standard.set(activeProvider.rawValue, forKey: Self.providerKey) }
+    }
     @Published var activeTutor: FlowbarTutorAgent = FlowbarTutorAgent.builtIn[0]
     @Published var isBusy = false
     @Published var statusLine: String?
@@ -33,14 +36,28 @@ final class FlowbarAIService: ObservableObject {
         return URLSession(configuration: cfg)
     }()
 
+    private static let providerKey = "flowbar2.activeProvider"
+
     private init() {
-        let welcome = FlowbarChatMessage(
-            role: "system",
-            senderName: "Flower R&D",
-            provider: .group,
-            text: "Welcome to the Flower R&D Group Chat. Ask once to query Claude, GPT, and Gemini in parallel — add API keys in the API tab anytime. You can also annotate your screen and attach it straight to any prompt."
-        )
-        messagesByProvider[.group] = [welcome]
+        let saved = UserDefaults.standard.string(forKey: Self.providerKey).flatMap(FlowbarAIProvider.init(rawValue:))
+        let settings = FlowbarSettings.shared
+        activeProvider = saved
+            ?? [FlowbarAIProvider.local, .custom, .claude, .gpt, .gemini].first { settings.hasKey(for: $0) }
+            ?? .local
+    }
+
+    /// Runs a typed command, or sends the text to the chosen model. Empties
+    /// the field either way.
+    func submit(_ draft: inout String) {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isBusy else { return }
+        draft = ""
+        if let command = FlowbarCommand.parse(text) {
+            FlowbarSideDockController.shared.run(command)
+            return
+        }
+        let target = activeProvider
+        Task { await send(prompt: text, to: target) }
     }
 
     func messages(for provider: FlowbarAIProvider) -> [FlowbarChatMessage] {
@@ -92,13 +109,13 @@ final class FlowbarAIService: ObservableObject {
         let systemPrompt = tutor.systemPrompt
 
         if provider == .group {
-            let enabled: [FlowbarAIProvider] = [.claude, .gpt, .gemini, .local].filter { settings.hasKey(for: $0) }
+            let enabled: [FlowbarAIProvider] = [.claude, .gpt, .gemini, .local, .custom].filter { settings.hasKey(for: $0) }
             if enabled.isEmpty {
                 append(FlowbarChatMessage(
                     role: "system",
                     senderName: "R&D Coordinator",
                     provider: .group,
-                    text: "No API keys configured yet. Open the **API** tab to add your Claude, GPT, or Gemini key — then all configured models will respond together here in parallel."
+                    text: "No AI is set up yet. Add one or more in Settings and they will all answer here together."
                 ), to: .group)
                 return
             }
@@ -181,9 +198,7 @@ final class FlowbarAIService: ObservableObject {
                     role: "system",
                     senderName: provider.displayName,
                     provider: provider,
-                    text: provider == .local
-                        ? "Flower AI is off. Turn it on in Settings."
-                        : "\(provider.displayName) API key is not set yet. Open Settings to add it."
+                    text: "\(provider.displayName) is not set up yet. Open Settings to connect it."
                 ), to: provider)
                 return
             }
@@ -314,6 +329,7 @@ final class FlowbarAIService: ObservableObject {
 
         case .local:
             var turns: [[String: Any]] = [["role": "system", "content": systemPrompt]]
+            turns.append(contentsOf: Self.taughtTurns())
             turns.append(contentsOf: messages)
             var turn: [String: Any] = ["role": "user", "content": prompt]
             if let imageBase64PNG { turn["images"] = [imageBase64PNG] }
@@ -330,8 +346,44 @@ final class FlowbarAIService: ObservableObject {
             }
             return joined([text])
 
+        case .custom:
+            guard let base = FlowbarServerClient.url(from: settings.customURL) else {
+                throw FlowbarAIError.badResponse("The address of My AI has to start with https://.")
+            }
+            var turns: [[String: Any]] = [["role": "system", "content": systemPrompt]]
+            turns.append(contentsOf: Self.taughtTurns())
+            turns.append(contentsOf: messages)
+            if let imageBase64PNG {
+                let parts: [[String: Any]] = [
+                    ["type": "text", "text": prompt],
+                    ["type": "image_url", "image_url": ["url": "data:image/png;base64,\(imageBase64PNG)"]]
+                ]
+                turns.append(["role": "user", "content": parts])
+            } else {
+                turns.append(["role": "user", "content": prompt])
+            }
+            let json = try await postJSON(
+                base.appendingPathComponent("chat/completions").absoluteString,
+                headers: try headers(for: provider),
+                body: ["model": settings.customModel, "messages": turns],
+                provider: "My AI"
+            )
+            guard let choices = json["choices"] as? [[String: Any]],
+                  let message = choices.first?["message"] as? [String: Any],
+                  let text = message["content"] as? String else {
+                throw FlowbarAIError.badResponse("My AI returned an unexpected reply.")
+            }
+            return joined([text])
+
         case .group:
             throw FlowbarAIError.invalidProvider
+        }
+    }
+
+    /// What the user has taught, shown to their own models as earlier turns.
+    private static func taughtTurns() -> [[String: Any]] {
+        FlowbarTraining.shared.recent.flatMap { example -> [[String: Any]] in
+            [["role": "user", "content": example.question], ["role": "assistant", "content": example.answer]]
         }
     }
 
@@ -367,6 +419,10 @@ final class FlowbarAIService: ObservableObject {
         case .gpt: raw = settings.openAIAPIKey
         case .gemini: raw = settings.geminiAPIKey
         case .local: return [:]
+        case .custom:
+            // Some self-hosted models need no key.
+            let key = settings.customAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            return key.isEmpty ? [:] : ["authorization": "Bearer \(key)"]
         case .group: throw FlowbarAIError.invalidProvider
         }
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -418,6 +474,12 @@ final class FlowbarAIService: ObservableObject {
         case .gpt: address = "https://api.openai.com/v1/models"
         case .gemini: address = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200"
         case .local: address = "\(Self.localServer)/api/tags"
+        case .custom:
+            guard let base = FlowbarServerClient.url(from: FlowbarSettings.shared.customURL) else {
+                modelListError = "The address of My AI has to start with https://."
+                return
+            }
+            address = base.appendingPathComponent("models").absoluteString
         case .group: return
         }
         do {

@@ -67,9 +67,11 @@ enum FlowbarCommand: Equatable {
     case help
     case mode(FlowbarMode)
     case explain(String)
+    case light
+    case tool(FlowbarTool)
     case unknown(String)
 
-    static let helpText = "/dim 40 · /bright 80 · /warm 20 · /panel 30 (or up, down) · /clear · /left · /right · /hide · /annotate · /lock · /focus · /study · /night · /explain your question"
+    static let helpText = "/dim 40 · /bright 80 · /warm 20 · /panel 30 (or up, down) · /clear · /left · /right · /hide · /annotate · /lock · /focus · /study · /night · /explain your question · /light · /calc · /convert · /clock"
 
     /// Nil when the text is an ordinary message rather than a command.
     static func parse(_ input: String) -> FlowbarCommand? {
@@ -99,6 +101,10 @@ enum FlowbarCommand: Equatable {
         case ("focus", _): return .mode(.focus)
         case ("study", _): return .mode(.study)
         case ("night", _): return .mode(.night)
+        case ("light", _): return .light
+        case ("calc", _), ("calculator", _): return .tool(.calculator)
+        case ("convert", _): return .tool(.convert)
+        case ("clock", _): return .tool(.clock)
         case ("explain", _), ("teach", _):
             // Keep the question as typed; only the command word is matched in lower case.
             let question = text.dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces)

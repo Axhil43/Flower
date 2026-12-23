@@ -297,7 +297,7 @@ final class FlowbarDCServerStore: ObservableObject {
                 self.save()
                 self.pushToWebhookIfConfigured(channel: target, author: author, text: body)
             case .team:
-                let role = ["Claude", "GPT", "Gemini", "R&D"].contains(roleTag) ? roleTag : "You"
+                let role = ["Claude", "GPT", "Gemini", "R&D", "Flower AI", "My AI"].contains(roleTag) ? roleTag : "You"
                 self.sendTeam(channel: target, text: body, role: role, attachment: attachmentBase64PNG)
             }
         }
@@ -444,8 +444,11 @@ final class FlowbarDCServerStore: ObservableObject {
             return { store in
                 store.attachmentCache = fetched
                 store.membership = me.status
-                store.channels = rooms.map {
-                    FlowbarDCChannel(id: $0.name, name: $0.name, topic: $0.topic, symbol: "number")
+                store.channels = rooms.map { room in
+                    // A person is listed by ID, with their name as the topic.
+                    room.name.hasPrefix("@")
+                        ? FlowbarDCChannel(id: room.name, name: room.topic, topic: "Direct messages with \(room.topic)", symbol: "at")
+                        : FlowbarDCChannel(id: room.name, name: room.name, topic: room.topic, symbol: "number")
                 }
                 store.messages = posts.map {
                     FlowbarDCMessage(

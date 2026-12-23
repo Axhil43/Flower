@@ -8,6 +8,7 @@ struct FlowbarSettingsView: View {
     @ObservedObject private var settings = FlowbarSettings.shared
     @ObservedObject private var dock = FlowbarSideDockController.shared
     @ObservedObject private var ai = FlowbarAIService.shared
+    @ObservedObject private var training = FlowbarTraining.shared
     @State private var canRecordScreen = CGPreflightScreenCaptureAccess()
     @State private var hasAccessibility = AXIsProcessTrusted()
 
@@ -43,6 +44,29 @@ struct FlowbarSettingsView: View {
                     caption("Install Ollama from ollama.com, then run \"ollama pull gemma3\" in Terminal. Answers are weaker than the paid models.")
                 }
 
+                section("My AI (your own model)") {
+                    TextField("Address, such as https://example.com/v1", text: $settings.customURL).flowerField()
+                    TextField("Model name", text: $settings.customModel).flowerField()
+                    SecureField("API key, if it needs one", text: $settings.customAPIKey).flowerField()
+                    caption("Connects a model you trained and host, or any service with an OpenAI-compatible API.")
+                }
+
+                section("Teach your AI") {
+                    caption("Press the graduation cap under an answer from Flower AI or My AI to correct it. The last 6 corrections go along with every question. Export them all to fine-tune a model.")
+                    ForEach(training.examples) { example in
+                        HStack {
+                            Text(verbatim: example.question)
+                                .font(.system(size: 11))
+                                .lineLimit(1)
+                            Spacer()
+                            FlowerIconButton(symbol: "trash", help: "Forget this example") { training.remove(example.id) }
+                        }
+                    }
+                    Button("Export \(training.examples.count) examples…") { training.export() }
+                        .controlSize(.small)
+                        .disabled(training.examples.isEmpty)
+                }
+
                 section("Side panel") {
                     HStack {
                         label("Screen edge")
@@ -59,6 +83,7 @@ struct FlowbarSettingsView: View {
                     Toggle("Open when the pointer touches the edge", isOn: $settings.edgeHoverEnabled)
                     Toggle("Close when the pointer leaves", isOn: $settings.autoHide)
                     Toggle("Show the mini bot", isOn: $settings.miniBotEnabled)
+                    Toggle("Trackpad haptics", isOn: $settings.hapticsEnabled)
                     HStack {
                         label("Width")
                         Slider(value: $settings.panelWidth, in: 360...560) { editing in
