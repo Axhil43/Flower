@@ -44,6 +44,11 @@ enum FlowbarKeychain {
         return result as? Data
     }
 
+    /// True only when there is certainly no such secret, not when access was refused.
+    static func isMissing(_ account: String) -> Bool {
+        SecItemCopyMatching(query(account) as CFDictionary, nil) == errSecItemNotFound
+    }
+
     @discardableResult
     static func set(_ data: Data, for account: String) -> Bool {
         let update = [kSecValueData as String: data]

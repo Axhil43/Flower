@@ -139,6 +139,7 @@ final class FlowbarSideDockController: ObservableObject {
         installMouseMonitors()
         applyDimming()
         FlowbarMiniBot.shared.sync()
+        FlowerSnow.shared.sync()
         FlowbarServerHost.shared.startIfEnabled()
     }
 
@@ -188,6 +189,7 @@ final class FlowbarSideDockController: ObservableObject {
         }
         if takeFocus { panel.makeKey() }
         FlowbarMiniBot.shared.setHidden(false)
+        FlowerSnow.shared.setHidden(false)
         FlowbarAIService.shared.warmUp()
         FlowbarDCServerStore.shared.panelDidShow()
     }
@@ -223,6 +225,7 @@ final class FlowbarSideDockController: ObservableObject {
         dockPanel?.orderOut(nil)
         FlowbarMiniBot.shared.closePopup()
         FlowbarMiniBot.shared.setHidden(true)
+        FlowerSnow.shared.setHidden(true)
         FlowbarVoice.shared.stop()
         FlowbarTutorEngine.shared.clear()
         FlowbarScreenAnnotator.shared.close()
@@ -248,6 +251,8 @@ final class FlowbarSideDockController: ObservableObject {
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.onDismiss = { [weak self] in self?.hide() }
+        // The inside is white in every appearance, so its controls are light ones.
+        panel.appearance = NSAppearance(named: .aqua)
         panel.contentView = NSHostingView(rootView: FlowbarSideDockView())
         dockPanel = panel
     }
@@ -304,6 +309,12 @@ final class FlowbarSideDockController: ObservableObject {
         case .light:
             FlowbarScreenLight.shared.toggle()
             report(FlowbarScreenLight.shared.isOn ? "Screen light on" : "Screen light off")
+        case .snow:
+            settings.snowEnabled.toggle()
+            report(settings.snowEnabled ? "Drag on the snow at the bottom of the screen to roll a ball" : "Snow off", seconds: 5)
+        case .christmasLights:
+            settings.lightsEnabled.toggle()
+            report(settings.lightsEnabled ? "Christmas lights on" : "Christmas lights off")
         case .tool(let tool):
             selectedTool = tool
             show(tab: .tools)

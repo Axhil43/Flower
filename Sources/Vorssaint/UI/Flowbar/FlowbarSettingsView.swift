@@ -8,6 +8,7 @@ struct FlowbarSettingsView: View {
     @ObservedObject private var settings = FlowbarSettings.shared
     @ObservedObject private var dock = FlowbarSideDockController.shared
     @ObservedObject private var ai = FlowbarAIService.shared
+    @ObservedObject private var local = FlowerLocalAI.shared
     @ObservedObject private var training = FlowbarTraining.shared
     @State private var canRecordScreen = CGPreflightScreenCaptureAccess()
     @State private var hasAccessibility = AXIsProcessTrusted()
@@ -19,10 +20,12 @@ struct FlowbarSettingsView: View {
                     apiField("Claude", .claude, key: $settings.claudeAPIKey, model: $settings.claudeModel)
                     apiField("GPT", .gpt, key: $settings.openAIAPIKey, model: $settings.openAIModel)
                     apiField("Gemini", .gemini, key: $settings.geminiAPIKey, model: $settings.geminiModel)
-                    apiField("Groq", .groq, key: $settings.groqAPIKey, model: $settings.groqModel)
+                    apiField("Grok (by xAI)", .grok, key: $settings.grokAPIKey, model: $settings.grokModel)
+                    apiField("Groq (fast, has a free plan)", .groq, key: $settings.groqAPIKey, model: $settings.groqModel)
                     HStack(spacing: 10) {
                         Text("Get a key:")
                         keyLink("Gemini", "https://aistudio.google.com/apikey")
+                        keyLink("Grok", "https://console.x.ai")
                         keyLink("Groq", "https://console.groq.com/keys")
                         keyLink("Claude", "https://platform.claude.com/settings/keys")
                         keyLink("GPT", "https://platform.openai.com/api-keys")
@@ -34,24 +37,7 @@ struct FlowbarSettingsView: View {
                     caption("Keys are kept in your keychain and sent only to their own provider.")
                 }
 
-                section("Flower AI with Ollama (free, on this Mac)") {
-                    Toggle("Use a local model", isOn: $settings.localEnabled)
-                    HStack(spacing: 6) {
-                        TextField("Model name", text: $settings.localModel).flowerField()
-                        if let models = ai.availableModels[.local], !models.isEmpty {
-                            Menu("Models") {
-                                ForEach(models, id: \.self) { id in
-                                    Button(id) { settings.localModel = id }
-                                }
-                            }
-                            .fixedSize()
-                        } else {
-                            Button("Load models") { Task { await ai.loadModels(for: .local) } }
-                                .controlSize(.small)
-                        }
-                    }
-                    caption("Install Ollama from ollama.com, then run \"ollama pull gemma3\" in Terminal. Answers are weaker than the paid models.")
-                }
+                section("Flower chatbot (free, on this Mac)") { flowerChatbot }
 
                 section("My AI (your own model)") {
                     TextField("Address, such as https://example.com/v1", text: $settings.customURL).flowerField()
@@ -61,7 +47,7 @@ struct FlowbarSettingsView: View {
                 }
 
                 section("Teach your AI") {
-                    caption("Press the graduation cap under an answer to correct it. Each tutor gets its last 4 corrections along with every question. Export saves the ones from Flower AI and My AI for training a model.")
+                    caption("Press the graduation cap under an answer to correct it. Each tutor gets its last 4 corrections along with every question. Train uses the ones from Flower AI and My AI.")
                     ForEach(training.examples) { example in
                         HStack {
                             Text(verbatim: example.question)
@@ -102,6 +88,12 @@ struct FlowbarSettingsView: View {
                     }
                 }
 
+                section("Christmas") {
+                    Toggle("Snow", isOn: $settings.snowEnabled)
+                    Toggle("Christmas lights", isOn: $settings.lightsEnabled)
+                    caption("Drag along the snow at the bottom of the screen to roll a ball. Let go of it on top of another to stack them; three make a snowman. Double-click melts one.")
+                }
+
                 section("Shortcuts") {
                     Toggle("Keyboard shortcuts", isOn: $settings.hotkeyEnabled)
                     ForEach(FlowbarShortcut.allCases, id: \.rawValue) { shortcut in
@@ -139,10 +131,71 @@ struct FlowbarSettingsView: View {
             .font(.system(size: 11))
             .padding(FlowerStyle.pad)
         }
+        .task { if settings.localEngine == .ollama && settings.localEnabled { await ai.loadModels(for: .local) } }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
             guard dock.isVisible else { return }
             canRecordScreen = CGPreflightScreenCaptureAccess()
             hasAccessibility = AXIsProcessTrusted()
+        }
+    }
+
+    @ViewBuilder
+    private var flowerChatbot: some View {
+        FlowerSegments(options: FlowerLocalEngine.allCases.map { (value: $0, label: $0.label) },
+                       selection: settings.localEngine) { settings.localEngine = $0 }
+        if settings.localEngine == .trained {
+            if local.isReady {
+                HStack(spacing: 6) {
+                    Button("Train with my \(training.exportable.count) corrections") { Task { await local.train() } }
+                        .disabled(training.exportable.isEmpty)
+                    if local.hasOwnTraining {
+                        Button("Undo training") { local.forgetTraining() }
+                    }
+                }
+                .disabled(local.step != nil)
+                caption("Correct its answers in the chat with the graduation cap, then train. It takes a few minutes. It is a small model, so check what it says.")
+            } else {
+                Button("Set up") { Task { await local.setUpTrained() } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(local.step != nil)
+                caption("Installs the small model you trained. It downloads about 2 GB and needs 5 GB free.")
+            }
+        } else {
+            HStack(spacing: 6) {
+                TextField("Model name", text: $settings.localModel).flowerField()
+                Menu("Models") {
+                    ForEach(FlowerLocalAI.suggestedModels, id: \.self) { id in
+                        Button(id) { settings.localModel = id }
+                    }
+                    ForEach(ai.availableModels[.local] ?? [], id: \.self) { id in
+                        Button("\(id) (downloaded)") { settings.localModel = id }
+                    }
+                }
+                .fixedSize()
+            }
+            HStack(spacing: 10) {
+                Button("Download and use") { Task { await local.setUpOllama(model: settings.localModel) } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(local.step != nil || settings.localModel.isEmpty)
+                if local.needsOllama { keyLink("Get Ollama", "https://ollama.com/download") }
+            }
+            caption("Runs open models with the free Ollama app. They take 2 to 4 GB each.")
+        }
+        if let step = local.step {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(step)
+                Spacer()
+                Button("Stop") { local.cancel() }
+            }
+        }
+        if let problem = local.problem {
+            Text(problem)
+                .foregroundStyle(FlowerStyle.warning)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if settings.localEngine == .ollama || local.isReady {
+            Toggle("Use Flower AI in the chat", isOn: $settings.localEnabled)
         }
     }
 

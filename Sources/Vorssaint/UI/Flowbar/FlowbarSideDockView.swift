@@ -8,13 +8,12 @@ struct FlowbarSideDockView: View {
     @ObservedObject private var settings = FlowbarSettings.shared
     @ObservedObject private var brightness = BrightnessService.shared
     @ObservedObject private var recorder = ScreenRecorderService.shared
-    @Environment(\.colorScheme) private var colorScheme
     @State private var showingMoreDisplay = false
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            tabBar
+            header.onFlowerFrame()
+            tabBar.onFlowerFrame()
 
             Group {
                 switch dock.selectedTab {
@@ -28,22 +27,21 @@ struct FlowbarSideDockView: View {
                 case .keys: FlowbarSettingsView()
                 }
             }
+            .padding(.top, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) { feedback }
+            .flowerInterior()
+            .padding(.horizontal, FlowerStyle.gap)
 
-            Divider().opacity(0.4)
-            displayControls
+            displayControls.onFlowerFrame()
         }
-        .background(
-            ZStack {
-                VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow)
-                Color.black.opacity(settings.panelDimming * (colorScheme == .dark ? 0.72 : 0.30))
-            }
-        )
+        .background(FlowerStyle.accent)
+        .overlay(alignment: .top) { if settings.lightsEnabled { FlowerGarland() } }
+        .overlay(Color.black.opacity(settings.panelDimming * 0.6).allowsHitTesting(false))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(PanelSurface.rimHighlight(for: colorScheme), lineWidth: 1)
+                .stroke(Color.white.opacity(0.25), lineWidth: 1)
         )
     }
 
@@ -57,6 +55,10 @@ struct FlowbarSideDockView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            FlowerIconButton(symbol: "snowflake", help: settings.snowEnabled ? "Stop the snow" : "Let it snow",
+                             active: settings.snowEnabled) {
+                dock.run(.snow)
+            }
             FlowerIconButton(symbol: "pencil.and.outline", help: "Annotate the screen (⌥⌘A)") {
                 dock.run(.annotate)
             }
@@ -79,7 +81,7 @@ struct FlowbarSideDockView: View {
             }
         }
         .padding(.horizontal, FlowerStyle.pad)
-        .padding(.top, 12)
+        .padding(.top, settings.lightsEnabled ? 20 : 12)
         .padding(.bottom, 10)
     }
 
@@ -167,7 +169,7 @@ struct FlowbarSideDockView: View {
                 .frame(width: 58, alignment: .leading)
             Slider(value: value, in: range)
                 .controlSize(.small)
-                .tint(FlowerStyle.accent)
+                .tint(.white)
                 .accessibilityLabel(title)
                 .onChange(of: Int((value.wrappedValue * 4).rounded(.down))) { _, _ in FlowerHaptics.step() }
             Text("\(Int((value.wrappedValue * 100).rounded()))%")

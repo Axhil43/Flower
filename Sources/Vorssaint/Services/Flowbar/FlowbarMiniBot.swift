@@ -133,6 +133,7 @@ final class FlowbarMiniBot {
         )
         configure(panel)
         panel.hasShadow = true
+        panel.appearance = NSAppearance(named: .aqua)
         panel.onDismiss = { [weak self] in self?.closePopup() }
         panel.contentView = NSHostingView(
             rootView: FlowbarMiniChatView().frame(width: Self.popupSize.width, height: Self.popupSize.height)

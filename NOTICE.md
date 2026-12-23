@@ -12,5 +12,6 @@ Other work:
 
 - cgif, bundled in Sources/RecorderGIFCodec/vendor/cgif under its own license.
 - The screen tutor is an original implementation inspired by Clicky (https://github.com/farzaa/clicky). No Clicky code is used.
+- FlowerModel holds a small adapter trained for Flower on Qwen2.5-1.5B-Instruct by the Qwen team, Apache License 2.0. See FlowerModel/NOTICE.txt and FlowerModel/QWEN-LICENSE.txt. The base model is downloaded separately.
 - Training/prepare_data.py downloads MathDial by Macina et al. (2023), CC BY 4.0. Credit them if you share a model trained on it.
 - Names and icons of ChatGPT, Claude, Gemini, Gmail, Spotify and other apps belong to their owners and only label shortcuts to them.

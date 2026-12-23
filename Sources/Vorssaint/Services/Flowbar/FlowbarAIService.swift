@@ -15,6 +15,7 @@ final class FlowbarAIService: ObservableObject {
         .claude: [],
         .gpt: [],
         .gemini: [],
+        .grok: [],
         .groq: [],
         .local: [],
         .custom: []
@@ -47,7 +48,7 @@ final class FlowbarAIService: ObservableObject {
         let saved = UserDefaults.standard.string(forKey: Self.providerKey).flatMap(FlowbarAIProvider.init(rawValue:))
         let settings = FlowbarSettings.shared
         activeProvider = saved
-            ?? [FlowbarAIProvider.gemini, .groq, .local, .custom, .claude, .gpt].first { settings.hasKey(for: $0) }
+            ?? [FlowbarAIProvider.gemini, .groq, .local, .custom, .claude, .gpt, .grok].first { settings.hasKey(for: $0) }
             ?? .gemini
     }
 
@@ -95,7 +96,7 @@ final class FlowbarAIService: ObservableObject {
                                   attachmentBase64PNG: image, agentName: tutor.name), to: provider)
 
         let asked = provider == .group
-            ? [FlowbarAIProvider.claude, .gpt, .gemini, .groq, .local, .custom].filter { settings.hasKey(for: $0) }
+            ? FlowbarAIProvider.models.filter { settings.hasKey(for: $0) }
             : [provider].filter { settings.hasKey(for: $0) }
         guard !asked.isEmpty else {
             append(FlowbarChatMessage(
@@ -255,8 +256,12 @@ final class FlowbarAIService: ObservableObject {
     /// not wait for that.
     func warmUp() {
         let settings = FlowbarSettings.shared
-        guard activeProvider == .local, settings.localEnabled, !isBusy,
-              let url = URL(string: "\(Self.localServer)/api/generate") else { return }
+        guard activeProvider == .local, settings.hasKey(for: .local), !isBusy else { return }
+        if settings.localEngine == .trained {
+            Task { _ = try? await FlowerLocalAI.shared.trainedAddress() }
+            return
+        }
+        guard let url = URL(string: "\(Self.localServer)/api/generate") else { return }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpBody = try? JSONSerialization.data(
@@ -294,7 +299,8 @@ final class FlowbarAIService: ObservableObject {
     private typealias TextHandler = @MainActor (String) -> Void
 
     /// Ollama listens only on this Mac, so nothing sent here leaves it.
-    private static let localServer = "http://127.0.0.1:11434"
+    private static let localServer = FlowerLocalAI.ollamaServer
+    private static let grokServer = "https://api.x.ai/v1"
     private static let groqServer = "https://api.groq.com/openai/v1"
 
     /// One question outside the chat feed, used by the screen tutor.
@@ -394,6 +400,22 @@ final class FlowbarAIService: ObservableObject {
             }
             return links.isEmpty ? answer : answer + "\n\nSources: " + links.prefix(5).joined(separator: " · ")
 
+        case .local where settings.localEngine == .trained:
+            let address = try await FlowerLocalAI.shared.trainedAddress()
+            var question = prompt
+            if let image {
+                let words = await FlowerLocalAI.words(in: image)
+                question += words.isEmpty ? "\n\n(A picture was attached, but it has no readable text.)"
+                    : "\n\nText in the attached picture:\n" + words
+            }
+            let first: [String: Any] = ["role": "system", "content": system]
+            let turn: [String: Any] = ["role": "user", "content": question]
+            return try await stream(
+                address + "/chat/completions", headers: [:],
+                body: ["model": "default_model", "stream": true, "messages": [first] + messages + [turn]],
+                provider: "Flower AI", onText: onText, piece: Self.chatPiece
+            )
+
         case .local:
             var turn: [String: Any] = ["role": "user", "content": prompt]
             if let image { turn["images"] = [image] }
@@ -407,9 +429,11 @@ final class FlowbarAIService: ObservableObject {
                 (event["message"] as? [String: Any])?["content"] as? String
             }
 
-        case .groq, .custom:
+        case .grok, .groq, .custom:
             let address: String
-            if provider == .groq {
+            if provider == .grok {
+                address = Self.grokServer
+            } else if provider == .groq {
                 address = Self.groqServer
             } else if let base = FlowbarServerClient.url(from: settings.customURL) {
                 address = base.absoluteString
@@ -425,21 +449,25 @@ final class FlowbarAIService: ObservableObject {
             }
             let first: [String: Any] = ["role": "system", "content": system]
             let turn: [String: Any] = ["role": "user", "content": content]
+            let model = provider == .grok ? settings.grokModel : (provider == .groq ? settings.groqModel : settings.customModel)
             return try await stream(
                 address + "/chat/completions", headers: auth,
-                body: ["model": provider == .groq ? settings.groqModel : settings.customModel, "stream": true,
+                body: ["model": model, "stream": true,
                        "messages": [first] + messages + [turn]],
                 optional: fast && provider == .groq ? ["reasoning_effort": "low"] : [:],
-                provider: provider.displayName, onText: onText
-            ) { event in
-                let choice = (event["choices"] as? [[String: Any]])?.first
-                let part = (choice?["delta"] ?? choice?["message"]) as? [String: Any]
-                return part?["content"] as? String
-            }
+                provider: provider.displayName, onText: onText, piece: Self.chatPiece
+            )
 
         case .group:
             throw FlowbarAIError.invalidProvider
         }
+    }
+
+    /// The new text in an event of an OpenAI-compatible service.
+    private static func chatPiece(_ event: [String: Any]) -> String? {
+        let choice = (event["choices"] as? [[String: Any]])?.first
+        let part = (choice?["delta"] ?? choice?["message"]) as? [String: Any]
+        return part?["content"] as? String
     }
 
     /// Posts a request and puts the answer together from its events. `optional`
@@ -514,6 +542,7 @@ final class FlowbarAIService: ObservableObject {
         case .claude: raw = settings.claudeAPIKey
         case .gpt: raw = settings.openAIAPIKey
         case .gemini: raw = settings.geminiAPIKey
+        case .grok: raw = settings.grokAPIKey
         case .groq: raw = settings.groqAPIKey
         case .local: return [:]
         case .custom:
@@ -526,7 +555,7 @@ final class FlowbarAIService: ObservableObject {
         guard !key.isEmpty else { throw FlowbarAIError.missingAPIKey(provider.displayName) }
         switch provider {
         case .claude: return ["x-api-key": key, "anthropic-version": "2023-06-01"]
-        case .gpt, .groq: return ["authorization": "Bearer \(key)"]
+        case .gpt, .grok, .groq: return ["authorization": "Bearer \(key)"]
         // A header keeps the key out of URLs and logs.
         default: return ["x-goog-api-key": key]
         }
@@ -553,6 +582,7 @@ final class FlowbarAIService: ObservableObject {
         case .claude: address = "https://api.anthropic.com/v1/models?limit=100"
         case .gpt: address = "https://api.openai.com/v1/models"
         case .gemini: address = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200"
+        case .grok: address = "\(Self.grokServer)/models"
         case .groq: address = "\(Self.groqServer)/models"
         case .local: address = "\(Self.localServer)/api/tags"
         case .custom:

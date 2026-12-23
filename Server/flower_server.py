@@ -13,11 +13,16 @@ and they can read or post nothing until the developer approves them.
   python3 flower_server.py delete MESSAGE_ID
 
 To listen on anything but this computer, pass --cert and --key, or keep it on
-127.0.0.1 behind an HTTPS proxy. Messages are stored unencrypted in the data
-directory, which only your user account can read, so turn on disk encryption.
+127.0.0.1 behind an HTTPS proxy.
+
+Messages are end-to-end encrypted by the app. This server refuses readable ones
+and never holds a key that opens them. It does see usernames, channel names,
+who writes to whom, and when.
 """
 
 import argparse
+import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -34,16 +39,18 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 3
+VERSION = 4
 JOIN_PAGE = b"""<!doctype html><meta name="viewport" content="width=device-width"><title>Flower invite</title>
 <body style="font:17px/1.5 system-ui;max-width:32em;margin:15vh auto;padding:0 1em">
 <h1>You are invited to Flower</h1>
 <p>Copy this whole link from the address bar. In Flower on your Mac, open Messages, then People, and paste it.</p>
 <p>Do not have Flower yet? <a href="https://github.com/Axhil43/Flower">Get it here</a>.</p>"""
 MAX_BODY = 6 * 1024 * 1024
-MAX_TEXT = 20_000
+# An encrypted message is about a third longer than what was typed.
+MAX_TEXT = 60_000
 MAX_WAITING = 50
-ROLES = {"You", "Claude", "GPT", "Gemini", "R&D", "Flower AI", "My AI", "Groq"}
+SEALED = re.compile(r"^e1\.[a-z0-9]{1,16}\.[A-Za-z0-9+/]+={0,2}$")
+KEY_ID = re.compile(r"^[a-z0-9]{4,16}$")
 USERNAME = re.compile(r"^[a-z0-9_.]{2,20}$")
 CHANNEL = re.compile(r"^[a-z0-9-]{1,40}$")
 DEFAULT_CHANNELS = [
@@ -79,11 +86,17 @@ class Store:
                 CREATE TABLE IF NOT EXISTS messages(
                     seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, channel TEXT,
                     author TEXT, role TEXT, text TEXT, attachment TEXT, ts REAL);
+                CREATE TABLE IF NOT EXISTS channel_keys(
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT, member TEXT, key_id TEXT, wrapped TEXT,
+                    UNIQUE(member, key_id));
                 CREATE INDEX IF NOT EXISTS by_channel ON messages(channel, seq);
                 """
             )
-            if "admin" not in [row[1] for row in db.execute("PRAGMA table_info(members)")]:
+            columns = [row[1] for row in db.execute("PRAGMA table_info(members)")]
+            if "admin" not in columns:
                 db.execute("ALTER TABLE members ADD COLUMN admin INTEGER NOT NULL DEFAULT 0")
+            if "public_key" not in columns:
+                db.execute("ALTER TABLE members ADD COLUMN public_key TEXT")
             db.executemany("INSERT OR IGNORE INTO channels VALUES(?, ?)", DEFAULT_CHANNELS)
 
     def open(self):
@@ -174,7 +187,7 @@ class Store:
     def member(self, token):
         with self.open() as db:
             return db.execute(
-                "SELECT id, name, status, admin FROM members WHERE token = ?", (digest(token),)
+                "SELECT id, name, status, admin, public_key FROM members WHERE token = ?", (digest(token),)
             ).fetchone()
 
     def room(self, member, channel):
@@ -195,10 +208,12 @@ class Store:
 
     def set_status(self, member, status):
         with self.open() as db:
-            return db.execute(
+            changed = db.execute(
                 "UPDATE members SET status = ? WHERE id = ? OR lower(name) = ?",
                 (status, member, member.lstrip("@").lower()),
             ).rowcount == 1
+            db.execute("DELETE FROM channel_keys WHERE member IN (SELECT id FROM members WHERE status = 'revoked')")
+            return changed
 
 
 class _Connection:
@@ -359,10 +374,16 @@ class Handler(BaseHTTPRequestHandler):
     def get_v1_members(self, query):
         self.owner()
         with self.server.store.open() as db:
-            rows = db.execute("SELECT id, name, status, admin FROM members ORDER BY created").fetchall()
+            rows = db.execute(
+                "SELECT id, name, status, admin, public_key FROM members ORDER BY created").fetchall()
+            held = {}
+            for member, key_id in db.execute("SELECT member, key_id FROM channel_keys ORDER BY seq"):
+                held.setdefault(member, []).append(key_id)
+            readable = db.execute("SELECT count(*) FROM messages WHERE text NOT LIKE 'e1.%'").fetchone()[0]
             expected = [row[0] for row in db.execute("SELECT name FROM expected ORDER BY name")]
-        self.reply(200, {"expected": expected, "members": [
-            {"id": i, "name": n, "status": s, "admin": bool(a)} for i, n, s, a in rows]})
+        self.reply(200, {"expected": expected, "readable": readable, "members": [
+            {"id": i, "name": n, "status": s, "admin": bool(a), "key": k, "has": held.get(i, [])}
+            for i, n, s, a, k in rows]})
 
     def post_v1_members(self, query):
         owner = self.owner()
@@ -376,9 +397,58 @@ class Handler(BaseHTTPRequestHandler):
                 done = db.execute("DELETE FROM members WHERE id = ? AND status = 'pending'", (member,))
             else:
                 done = db.execute("UPDATE members SET status = ? WHERE id = ?", (status, member))
+                if status == "revoked":
+                    db.execute("DELETE FROM channel_keys WHERE member = ?", (member,))
         if done.rowcount != 1:
             raise Refused(404, "No such member")
         self.reply(200, {"id": member})
+
+    def post_v1_key(self, query):
+        """A member's public key. The private half never leaves their Mac."""
+        member = self.authorize(approved=False)
+        key = text_field(self.body(limit=4096), "key", 60)
+        try:
+            valid = len(base64.b64decode(key, validate=True)) == 32
+        except (ValueError, binascii.Error):
+            valid = False
+        if not valid:
+            raise Refused(400, "Invalid key")
+        if key != member[4]:
+            with self.server.store.open() as db:
+                db.execute("UPDATE members SET public_key = ? WHERE id = ?", (key, member[0]))
+                # Locked for the old key, so nobody can open these any more.
+                db.execute("DELETE FROM channel_keys WHERE member = ?", (member[0],))
+        self.reply(200, {"id": member[0]})
+
+    def post_v1_channelkeys(self, query):
+        """The owner hands a member a channel key, locked so only they can open it."""
+        self.owner()
+        data = self.body(limit=4096)
+        member, key_id = text_field(data, "member", 40), text_field(data, "key_id", 16)
+        wrapped = text_field(data, "wrapped", 400)
+        if not KEY_ID.match(key_id) or not SEALED.match(wrapped):
+            raise Refused(400, "Invalid key")
+        with self.server.store.open() as db:
+            if not db.execute(
+                "SELECT 1 FROM members WHERE id = ? AND status = 'approved'", (member,)
+            ).fetchone():
+                raise Refused(404, "No such member")
+            db.execute(
+                "INSERT OR IGNORE INTO channel_keys(member, key_id, wrapped) VALUES(?, ?, ?)",
+                (member, key_id, wrapped),
+            )
+        self.reply(201, {"id": member})
+
+    def post_v1_purge(self, query):
+        """Erases messages from before encryption, also from free space in the file."""
+        self.owner()
+        self.body(limit=4096)
+        with self.server.store.open() as db:
+            db.execute("PRAGMA secure_delete = ON")
+            done = db.execute("DELETE FROM messages WHERE text NOT LIKE 'e1.%'").rowcount
+            db.commit()
+            db.execute("VACUUM")
+        self.reply(200, {"id": str(done)})
 
     def post_v1_signup(self, query):
         if self.server.limiter.blocked(self.address()):
@@ -425,26 +495,34 @@ class Handler(BaseHTTPRequestHandler):
 
     def get_v1_me(self, query):
         member = self.authorize(approved=False)
-        self.reply(200, {"member_id": member[0], "name": member[1], "status": member[2], "admin": bool(member[3])})
+        self.reply(200, {"member_id": member[0], "name": member[1], "status": member[2], "admin": bool(member[3]),
+                         "key": member[4]})
 
     def get_v1_channels(self, query):
         member = self.authorize()
         with self.server.store.open() as db:
             rows = db.execute("SELECT name, topic FROM channels ORDER BY rowid").fetchall()
             people = db.execute(
-                "SELECT '@' || id, name FROM members WHERE status = 'approved' AND id != ? ORDER BY created",
+                "SELECT '@' || id, name, public_key FROM members WHERE status = 'approved' AND id != ? ORDER BY created",
                 (member[0],),
             ).fetchall()
             channels = []
-            for name, topic in rows + people:
+            owner = db.execute("SELECT id, public_key FROM members WHERE admin = 1").fetchone()
+            keys = db.execute(
+                "SELECT key_id, wrapped FROM channel_keys WHERE member = ? ORDER BY seq", (member[0],)).fetchall()
+            for name, topic, key in [row + (None,) for row in rows] + people:
                 room = "dm:%s:%s" % tuple(sorted((member[0], name[1:]))) if name.startswith("@") else name
                 last = db.execute(
-                    "SELECT author, substr(text, 1, 120), ts FROM messages WHERE channel = ? "
+                    "SELECT author, text, ts FROM messages WHERE channel = ? "
                     "ORDER BY seq DESC LIMIT 1", (room,),
                 ).fetchone()
-                channels.append({"name": name, "topic": topic, **dict(zip(
+                channels.append({"name": name, "topic": topic, "key": key, **dict(zip(
                     ("last_author", "last_text", "last_ts"), last or (None, None, None)))})
-        self.reply(200, {"channels": channels})
+        self.reply(200, {
+            "channels": channels,
+            "owner": {"id": owner[0], "key": owner[1]} if owner else None,
+            "keys": [{"id": i, "wrapped": w} for i, w in keys],
+        })
 
     def post_v1_channels(self, query):
         self.authorize()
@@ -492,14 +570,12 @@ class Handler(BaseHTTPRequestHandler):
         data = self.body()
         channel = text_field(data, "channel", 40)
         text = text_field(data, "text", MAX_TEXT)
-        role = data.get("role", "You")
         attachment = data.get("attachment")
-        if not isinstance(role, str) or role not in ROLES:
-            raise Refused(400, "Unknown role")
         if attachment is not None and not isinstance(attachment, str):
             raise Refused(400, "Invalid attachment")
-        if not text.strip() and not attachment:
-            raise Refused(400, "Empty message")
+        # Nothing readable is ever stored, not even from an outdated app.
+        if not SEALED.match(text) or (attachment and not SEALED.match(attachment)):
+            raise Refused(426, "Messages are encrypted now. Get the newest Flower to send them.")
         room = self.server.store.room(member[0], channel)
         if room is None:
             raise Refused(404, "No such channel")
@@ -509,7 +585,7 @@ class Handler(BaseHTTPRequestHandler):
             db.execute(
                 "INSERT INTO messages(id, channel, author, role, text, attachment, ts) "
                 "VALUES(?, ?, ?, ?, ?, ?, ?)",
-                (identifier, room, member[1], role, text, attachment or None, time.time()),
+                (identifier, room, member[1], "You", text, attachment or None, time.time()),
             )
         self.reply(201, {"id": identifier})
 

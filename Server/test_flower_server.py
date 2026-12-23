@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import base64
 import json
 import os
 import stat
@@ -9,6 +10,14 @@ import urllib.error
 import urllib.request
 
 import flower_server as fs
+
+
+def sealed(text):
+    """Stands in for what the app sends; the server only checks the form."""
+    return "e1.abcd1234." + base64.b64encode(text.encode()).decode()
+
+
+KEY = base64.b64encode(b"k" * 32).decode()
 
 
 class ServerTests(unittest.TestCase):
@@ -75,22 +84,21 @@ class ServerTests(unittest.TestCase):
 
     def test_post_and_read_with_author_from_the_token(self):
         token = self.member("Sam")["token"]
-        body = {"channel": "general", "text": "hello", "author": "Developer", "role": "Claude"}
+        body = {"channel": "general", "text": sealed("hello"), "author": "Developer", "role": "Claude"}
         self.assertEqual(self.call("messages", body, token)[0], 201)
         messages = self.call("messages?channel=general", token=token)[1]["messages"]
-        self.assertEqual([(m["author"], m["role"], m["text"]) for m in messages], [("sam", "Claude", "hello")])
+        self.assertEqual([(m["author"], m["role"], m["text"]) for m in messages], [("sam", "You", sealed("hello"))])
 
     def test_bad_input_is_rejected(self):
         token = self.member()["token"]
         for body in (
             {"channel": "general", "text": "  "},
-            {"channel": "general", "text": "x", "role": "System"},
-            {"channel": "general", "text": "x", "role": []},
             {"channel": "general", "text": 5},
             {"channel": "general", "text": "\ud800"},
+            {"channel": "general", "text": sealed("x"), "attachment": 5},
         ):
-            self.assertEqual(self.call("messages", body, token)[0], 400, body)
-        self.assertEqual(self.call("messages", {"channel": "none", "text": "x"}, token)[0], 404)
+            self.assertIn(self.call("messages", body, token)[0], (400, 426), body)
+        self.assertEqual(self.call("messages", {"channel": "none", "text": sealed("x")}, token)[0], 404)
         self.assertEqual(self.call("channels", {"name": "Bad Name"}, token)[0], 400)
 
     def test_guessing_is_rate_limited_but_members_are_not(self):
@@ -106,28 +114,28 @@ class ServerTests(unittest.TestCase):
 
     def test_attachments_are_fetched_separately_by_members_only(self):
         token = self.member()["token"]
-        self.call("messages", {"channel": "general", "text": "shot", "attachment": "aGk="}, token)
+        self.call("messages", {"channel": "general", "text": sealed("shot"), "attachment": sealed("png")}, token)
         message = self.call("messages?channel=general", token=token)[1]["messages"][0]
         self.assertIs(message["has_attachment"], True)
         self.assertNotIn("attachment", message)
         path = "attachment?id=" + message["id"]
         self.assertEqual(self.call(path)[0], 401)
-        self.assertEqual(self.call(path, token=token)[1]["attachment"], "aGk=")
+        self.assertEqual(self.call(path, token=token)[1]["attachment"], sealed("png"))
 
     def test_direct_messages_stay_between_two_people(self):
         sam, ana, eve = self.member("Sam"), self.member("Ana"), self.member("Eve")
         to = lambda person: "@" + person["member_id"]
-        status, sent = self.call("messages", {"channel": to(ana), "text": "hi", "attachment": "aW1n"}, sam["token"])
+        status, sent = self.call("messages", {"channel": to(ana), "text": sealed("hi"), "attachment": sealed("img")}, sam["token"])
         self.assertEqual(status, 201)
         read = lambda channel, who: self.call("messages?channel=" + channel, token=who["token"])
         for channel, who in ((to(ana), sam), (to(sam), ana)):
             messages = read(channel, who)[1]["messages"]
-            self.assertEqual([(m["text"], m["author"], m["channel"]) for m in messages], [("hi", "sam", channel)])
+            self.assertEqual([(m["text"], m["author"], m["channel"]) for m in messages], [(sealed("hi"), "sam", channel)])
         for person in (sam, ana):
             self.assertEqual(read(to(person), eve)[1]["messages"], [])
         ids = sorted((sam["member_id"], ana["member_id"]))
         self.assertEqual(read("dm:%s:%s" % tuple(ids), eve)[0], 404)
-        self.assertEqual(self.call("messages", {"channel": "dm:%s:%s" % tuple(ids), "text": "x"}, eve["token"])[0], 404)
+        self.assertEqual(self.call("messages", {"channel": "dm:%s:%s" % tuple(ids), "text": sealed("x")}, eve["token"])[0], 404)
         self.assertEqual(self.call("channels", {"name": "dm:a:b", "topic": ""}, eve["token"])[0], 400)
         picture = "attachment?id=" + sent["id"]
         self.assertEqual(self.call(picture, token=ana["token"])[0], 200)
@@ -196,7 +204,7 @@ class ServerTests(unittest.TestCase):
 
     def test_the_owner_cannot_take_a_friends_name_but_can_rename(self):
         first = self.store.own("akhil")
-        self.call("messages", {"channel": "general", "text": "hi"}, first)
+        self.call("messages", {"channel": "general", "text": sealed("hi")}, first)
         bob = self.member("Bob")["token"]
         self.assertIsNone(self.store.own("bob"))
         self.assertEqual(self.call("me", token=bob)[1]["name"], "bob")
@@ -245,7 +253,7 @@ class ServerTests(unittest.TestCase):
         with fs._Connection(os.path.join(path, "flower.db")) as db:
             db.execute("CREATE TABLE members(id TEXT PRIMARY KEY, name TEXT, token TEXT UNIQUE, status TEXT, created REAL)")
             db.execute("INSERT INTO members VALUES('a', 'sam', ?, 'approved', 1)", (fs.digest("t"),))
-        self.assertEqual(fs.Store(path).member("t"), ("a", "sam", "approved", 0))
+        self.assertEqual(fs.Store(path).member("t"), ("a", "sam", "approved", 0, None))
 
     def test_approving_by_username(self):
         data = self.member("Sam", approve=False)
@@ -255,11 +263,11 @@ class ServerTests(unittest.TestCase):
 
     def test_channel_previews_show_only_your_own_messages(self):
         sam, ana, eve = self.member("Sam"), self.member("Ana"), self.member("Eve")
-        self.call("messages", {"channel": "@" + ana["member_id"], "text": "secret"}, sam["token"])
+        self.call("messages", {"channel": "@" + ana["member_id"], "text": sealed("secret" * 60)}, sam["token"])
         previews = lambda who: [c["last_text"] for c in self.call("channels", token=who["token"])[1]["channels"]]
-        self.assertIn("secret", previews(sam))
-        self.assertIn("secret", previews(ana))
-        self.assertNotIn("secret", previews(eve))
+        self.assertIn(sealed("secret" * 60), previews(sam))
+        self.assertIn(sealed("secret" * 60), previews(ana))
+        self.assertNotIn(sealed("secret" * 60), previews(eve))
 
     def test_pending_people_are_not_listed(self):
         sam, _ = self.member("Sam"), self.member("Eve", approve=False)
@@ -271,6 +279,55 @@ class ServerTests(unittest.TestCase):
         with open(self.store.path, "rb") as handle:
             self.assertNotIn(token.encode(), handle.read())
         self.assertEqual(stat.S_IMODE(os.stat(self.store.path).st_mode), 0o600)
+
+    def test_readable_messages_are_refused(self):
+        token = self.member()["token"]
+        for body in ({"text": "hello"}, {"text": "e1.abcd1234.not base64"},
+                     {"text": sealed("x"), "attachment": "aGk="}, {"text": sealed("x") + "\nhello"}):
+            self.assertEqual(self.call("messages", {"channel": "general", **body}, token)[0], 426, body)
+        self.assertEqual(self.call("messages?channel=general", token=token)[1]["messages"], [])
+
+    def test_the_owner_hands_out_locked_channel_keys(self):
+        owner, sam, eve = self.store.own("akhil"), self.member("Sam"), self.member("Eve")
+        self.assertEqual(self.call("key", {"key": "short"}, owner)[0], 400)
+        self.assertEqual(self.call("key", {"key": KEY}, owner)[0], 200)
+        self.assertEqual(self.call("key", {"key": KEY}, sam["token"])[0], 200)
+        grant = {"member": sam["member_id"], "key_id": "abcd1234", "wrapped": sealed("key")}
+        self.assertEqual(self.call("channelkeys", grant, eve["token"])[0], 403)
+        self.assertEqual(self.call("channelkeys", {**grant, "wrapped": "plain"}, owner)[0], 400)
+        self.assertEqual(self.call("channelkeys", grant, owner)[0], 201)
+        seen = lambda token: self.call("channels", token=token)[1]
+        self.assertEqual(seen(sam["token"])["keys"], [{"id": "abcd1234", "wrapped": sealed("key")}])
+        self.assertEqual(seen(eve["token"])["keys"], [])
+        self.assertEqual(seen(sam["token"])["owner"]["key"], KEY)
+        self.assertIn(KEY, [c["key"] for c in seen(eve["token"])["channels"] if c["topic"] == "sam"])
+        has = lambda: [m["has"] for m in self.call("members", token=owner)[1]["members"] if m["name"] == "sam"][0]
+        self.assertEqual(has(), ["abcd1234"])
+        # A new key cannot open what was locked for the old one.
+        self.call("key", {"key": base64.b64encode(b"n" * 32).decode()}, sam["token"])
+        self.assertEqual(has(), [])
+        self.call("channelkeys", grant, owner)
+        self.store.set_status("sam", "revoked")
+        self.assertEqual(has(), [])
+        self.assertEqual(self.call("channelkeys", grant, owner)[0], 404)
+
+    def test_the_owner_can_erase_messages_from_before_encryption(self):
+        owner, sam = self.store.own("akhil"), self.member("Sam")
+        self.call("messages", {"channel": "general", "text": sealed("kept")}, owner)
+        with self.store.open() as db:
+            db.execute("UPDATE messages SET channel = channel")
+            columns = [row[1] for row in db.execute("PRAGMA table_info(messages)")]
+            old = {"id": "old", "channel": "general", "author": "sam", "role": "You", "text": "readable-secret", "ts": 1}
+            use = [c for c in columns if c in old]
+            db.execute("INSERT INTO messages(%s) VALUES(%s)" % (",".join(use), ",".join("?" * len(use))),
+                       [old[c] for c in use])
+        self.assertEqual(self.call("members", token=owner)[1]["readable"], 1)
+        self.assertEqual(self.call("purge", {}, sam["token"])[0], 403)
+        self.assertEqual(self.call("purge", {}, owner)[0], 200)
+        with open(self.store.path, "rb") as handle:
+            self.assertNotIn(b"readable-secret", handle.read())
+        texts = [m["text"] for m in self.call("messages?channel=general", token=owner)[1]["messages"]]
+        self.assertEqual(texts, [sealed("kept")])
 
     def test_refuses_the_network_without_tls(self):
         with self.assertRaises(SystemExit):

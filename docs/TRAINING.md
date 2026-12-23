@@ -1,5 +1,7 @@
 # Train your own tutor
 
+The short way is in the app: Settings, Flower chatbot, Set up, then Train. The steps below are for training a different or larger model.
+
 You adapt a small open model with examples, then run it in Ollama. The notebook does the training on Google's computers, not on your Mac. Nobody has run these exact steps end to end for Flower yet, so expect to adjust something.
 
 ## 1. Get the data

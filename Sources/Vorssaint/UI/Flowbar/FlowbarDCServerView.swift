@@ -17,6 +17,8 @@ struct FlowbarDCServerView: View {
     @State private var managing = false
     @State private var copiedInvite = false
     @State private var username = ""
+    @State private var showingSafety = false
+    @State private var erasing = false
     @FocusState private var recipientFocused: Bool
 
     var body: some View {
@@ -240,6 +242,19 @@ struct FlowbarDCServerView: View {
                 }
                 .controlSize(.small)
             }
+            if store.readableCount > 0 {
+                Divider()
+                HStack {
+                    Text("\(store.readableCount) messages are from before encryption.")
+                        .font(.system(size: 11))
+                    Spacer()
+                    Button("Erase them", role: .destructive) { erasing = true }
+                }
+                .controlSize(.small)
+                .confirmationDialog("Erase these messages for everyone?", isPresented: $erasing) {
+                    Button("Erase", role: .destructive) { store.eraseReadableMessages() }
+                }
+            }
             Divider()
             HStack(spacing: 6) {
                 Button("Copy Flower for a friend") { Task { await host.packForFriend() } }
@@ -258,7 +273,7 @@ struct FlowbarDCServerView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(problem)
                     .font(.system(size: 11))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(FlowerStyle.warning)
                 HStack(spacing: 6) {
                     if let link = host.setupLink { Link("Allow Funnel", destination: link) }
                     Button("Try again") { host.startIfEnabled() }
@@ -284,7 +299,7 @@ struct FlowbarDCServerView: View {
         if let text = store.notice {
             Text(text)
                 .font(.system(size: 11))
-                .foregroundStyle(.orange)
+                .foregroundStyle(FlowerStyle.warning)
                 .multilineTextAlignment(.leading)
         }
     }
@@ -416,7 +431,7 @@ struct FlowbarDCServerView: View {
 
     private var newMessage: some View {
         ZStack {
-            Color.black.opacity(0.45)
+            Color.black.opacity(0.3)
                 .onTapGesture { closeNewMessage() }
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -451,12 +466,12 @@ struct FlowbarDCServerView: View {
                     Text(recipientMissing ? (store.isOwner ? "They have not signed up yet. You can add them now." : "Nobody here has that name.")
                          : "Start with # to make a channel for everyone.")
                         .font(.system(size: 11))
-                        .foregroundStyle(recipientMissing ? Color.orange : Color.secondary)
+                        .foregroundStyle(recipientMissing ? FlowerStyle.warning : Color.secondary)
                 }
                 if recipientMissing && store.mode == .local {
                     Text("Use letters A to Z or numbers in the name.")
                         .font(.system(size: 11))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(FlowerStyle.warning)
                 }
                 if recipientMissing && store.isOwner {
                     Button {
@@ -532,9 +547,15 @@ struct FlowbarDCServerView: View {
                     }
                 }
                 Spacer()
+                if store.mode == .team {
+                    FlowerIconButton(symbol: "lock.fill", help: "End-to-end encrypted") { showingSafety.toggle() }
+                        .popover(isPresented: $showingSafety) { safety(channel) }
+                }
                 FlowerIconButton(symbol: "eye.slash", help: "Panic: hide and lock now (⌥⌘`)") { dock.panic() }
             }
             .padding(.horizontal, FlowerStyle.pad)
+
+            if let room = store.untrustedRoom(for: channel) { keyWarning(room, in: channel) }
 
             feed(channel, posts)
 
@@ -542,12 +563,54 @@ struct FlowbarDCServerView: View {
             if let error = store.sendError {
                 Text(error)
                     .font(.system(size: 11))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(FlowerStyle.warning)
                     .padding(.horizontal, FlowerStyle.pad)
             }
 
             messageField
         }
+    }
+
+    /// What encryption covers here, and digits to compare with the other person.
+    private func safety(_ channel: FlowbarDCChannel) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("End-to-end encrypted")
+                .font(.system(size: 13, weight: .semibold))
+            Text(channel.isPerson
+                 ? "Only you and @\(channel.name) can read this. The server only stores locked text."
+                 : "Only members can read this. The server only stores locked text.")
+            if channel.isPerson {
+                if let code = store.safetyCode(for: channel) {
+                    Text(verbatim: code)
+                        .font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .textSelection(.enabled)
+                    Text("Read these numbers to each other. If they match, nobody is in between.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("They have to open the newest Flower once first.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .font(.system(size: 11))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(14)
+        .frame(width: 270, alignment: .leading)
+    }
+
+    private func keyWarning(_ room: String, in channel: FlowbarDCChannel) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(channel.isPerson ? "@\(channel.name) has a new security key" : "The owner has a new security key")
+                .font(.system(size: 12, weight: .semibold))
+            Text("This happens with a new Mac. Ask them in person or by phone before you trust it.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Button("Trust new key") { store.trustNewKey(of: room) }
+                .controlSize(.small)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .flowerCard(selected: true, tint: FlowerStyle.warning)
+        .padding(.horizontal, FlowerStyle.pad)
     }
 
     private func feed(_ channel: FlowbarDCChannel, _ posts: [FlowbarDCMessage]) -> some View {
@@ -653,10 +716,15 @@ struct FlowbarDCServerView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(mine ? Color.white : Color.primary)
                     .textSelection(.enabled)
+                if message.isUnsealed == true && store.mode == .team {
+                    Text("Not encrypted")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(mine ? Color.white.opacity(0.8) : FlowerStyle.warning)
+                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(mine ? Color(red: 0.20, green: 0.45, blue: 0.96) : Color.primary.opacity(0.12), in: shape)
+            .background(mine ? FlowerStyle.accent : Color.primary.opacity(0.08), in: shape)
         }
         .padding(mine ? .leading : .trailing, 54)
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)

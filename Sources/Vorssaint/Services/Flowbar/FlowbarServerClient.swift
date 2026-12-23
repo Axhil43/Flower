@@ -15,6 +15,9 @@ struct FlowbarServerClient {
         let status: String
         // Missing on a server that has not been updated.
         let admin: Bool?
+        let member_id: String?
+        /// This member's public key, as the server has it.
+        let key: String?
     }
 
     struct Person: Decodable, Identifiable, Equatable {
@@ -22,6 +25,10 @@ struct FlowbarServerClient {
         let name: String
         let status: String
         let admin: Bool
+        /// Their public key, once they have opened a Flower that encrypts.
+        let key: String?
+        /// The channel keys they already have.
+        let has: [String]?
     }
 
     /// The server that whoever built this copy of Flower runs, if any.
@@ -59,10 +66,29 @@ struct FlowbarServerClient {
     struct Channel: Decodable {
         let name: String
         let topic: String
+        /// A person's public key.
+        let key: String?
         // Missing on a server that has not been updated.
         let last_author: String?
         let last_text: String?
         let last_ts: Double?
+    }
+
+    struct WrappedKey: Decodable {
+        let id: String
+        let wrapped: String
+    }
+
+    struct Owner: Decodable {
+        let id: String
+        let key: String?
+    }
+
+    struct Rooms: Decodable {
+        let channels: [Channel]
+        let owner: Owner?
+        /// Channel keys, locked for this member.
+        let keys: [WrappedKey]?
     }
 
     struct Message: Decodable {
@@ -80,8 +106,9 @@ struct FlowbarServerClient {
         let members: [Person]
         /// Usernames the owner added that nobody has signed up with yet.
         let expected: [String]?
+        /// How many messages are left from before encryption.
+        let readable: Int?
     }
-    private struct Channels: Decodable { let channels: [Channel] }
     private struct Messages: Decodable { let messages: [Message] }
     private struct Created: Decodable {}
     private struct Attachment: Decodable { let attachment: String }
@@ -135,9 +162,27 @@ struct FlowbarServerClient {
         let _: Created = try await send("v1/members", body: ["id": person, "status": status])
     }
 
-    func channels() async throws -> [Channel] {
-        let reply: Channels = try await send("v1/channels")
-        return reply.channels
+    func rooms() async throws -> Rooms {
+        try await send("v1/channels")
+    }
+
+    /// Publishes this member's public key.
+    func setKey(_ key: String) async throws {
+        do {
+            let _: Created = try await send("v1/key", body: ["key": key])
+        } catch let failure as Failure where failure.status == 404 {
+            throw Failure(status: 426, errorDescription: "The owner of this server has to update Flower first. Messages are encrypted now.")
+        }
+    }
+
+    /// Owner only: a channel key, locked for one member.
+    func giveKey(id: String, wrapped: String, to member: String) async throws {
+        let _: Created = try await send("v1/channelkeys", body: ["member": member, "key_id": id, "wrapped": wrapped])
+    }
+
+    /// Owner only: erases every message from before encryption.
+    func eraseReadable() async throws {
+        let _: Created = try await send("v1/purge", body: [:])
     }
 
     func addChannel(name: String, topic: String) async throws {
@@ -156,8 +201,9 @@ struct FlowbarServerClient {
         return reply.attachment
     }
 
-    func post(channel: String, text: String, role: String, attachment: String?) async throws {
-        var body = ["channel": channel, "text": text, "role": role]
+    /// Both have to be encrypted; the server refuses anything readable.
+    func post(channel: String, text: String, attachment: String?) async throws {
+        var body = ["channel": channel, "text": text]
         if let attachment { body["attachment"] = attachment }
         let _: Created = try await send("v1/messages", body: body)
     }

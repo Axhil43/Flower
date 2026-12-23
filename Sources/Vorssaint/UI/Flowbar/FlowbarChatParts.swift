@@ -76,7 +76,7 @@ struct FlowerComposer: View {
             if let problem = voice.problem {
                 Text(problem)
                     .font(.system(size: 10))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(FlowerStyle.warning)
             }
         }
         .padding(10)
@@ -102,7 +102,7 @@ struct FlowerModelMenu: View {
     @ObservedObject private var ai = FlowbarAIService.shared
     @ObservedObject private var settings = FlowbarSettings.shared
 
-    private static let order: [FlowbarAIProvider] = [.gemini, .claude, .gpt, .groq, .local, .custom, .group]
+    private static let order: [FlowbarAIProvider] = [.gemini, .claude, .gpt, .grok, .groq, .local, .custom, .group]
 
     var body: some View {
         Menu {
@@ -159,7 +159,7 @@ struct FlowerMessageRow: View {
                     .textSelection(.enabled)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(FlowerStyle.accent.opacity(0.2),
+                    .background(FlowerStyle.accent.opacity(0.13),
                                 in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding(.leading, 40)
             } else {
@@ -187,7 +187,7 @@ struct FlowerMessageRow: View {
                 case .claude: channel = "claude-lab"
                 case .gpt: channel = "gpt-lab"
                 case .gemini: channel = "gemini-lab"
-                case .groq, .local, .custom, .group: channel = "research-and-dev"
+                case .grok, .groq, .local, .custom, .group: channel = "research-and-dev"
                 }
                 FlowbarDCServerStore.shared.post(
                     channelId: channel, author: message.senderName,
@@ -234,7 +234,7 @@ struct FlowbarMiniChatView: View {
     private var messages: [FlowbarChatMessage] { ai.messages(for: ai.activeProvider) }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             HStack(spacing: 4) {
                 Text("Flower")
                     .font(.system(size: 13, weight: .semibold))
@@ -245,7 +245,21 @@ struct FlowbarMiniChatView: View {
                 }
                 FlowerIconButton(symbol: "xmark", help: "Close (Esc)") { FlowbarMiniBot.shared.closePopup() }
             }
+            .padding(.leading, 6)
+            .onFlowerFrame()
 
+            interior
+                .padding(10)
+                .flowerInterior(radius: 18)
+        }
+        .padding(FlowerStyle.gap)
+        .background(FlowerStyle.accent)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.25), lineWidth: 1))
+    }
+
+    private var interior: some View {
+        VStack(spacing: 10) {
             if messages.isEmpty {
                 Spacer(minLength: 0)
                 FlowerBotFace(size: 72, mood: ai.isBusy ? .thinking : .idle)
@@ -281,10 +295,6 @@ struct FlowbarMiniChatView: View {
 
             FlowerComposer(draft: $draft) { ai.submit(&draft) }
         }
-        .padding(12)
-        .background(VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(FlowerStyle.stroke, lineWidth: 1))
     }
 }
 

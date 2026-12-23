@@ -272,6 +272,8 @@ struct FlowbarMapWheelView: View {
                                         )
                                     Text(provider.shortName)
                                         .font(.system(size: 10.5, weight: .bold))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.6)
                                     Circle()
                                         .fill(settings.hasKey(for: provider) ? Color.green : Color.orange.opacity(0.75))
                                         .frame(width: 5, height: 5)

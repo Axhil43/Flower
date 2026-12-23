@@ -42,7 +42,7 @@ struct FlowbarTeachView: View {
                     if let error = tutor.errorText {
                         Text(error)
                             .font(.system(size: 11))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(FlowerStyle.warning)
                     }
                     if let lesson = tutor.lesson {
                         lessonView(lesson)

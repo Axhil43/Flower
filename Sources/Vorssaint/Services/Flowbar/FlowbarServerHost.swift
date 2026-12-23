@@ -10,7 +10,7 @@ final class FlowbarServerHost: ObservableObject {
 
     static let localAddress = "http://127.0.0.1:8787"
     private static let port = "8787"
-    private static let version = 3
+    private static let version = 4
     private static let enabledKey = "flowbar2.hostServer"
     private static let publicKey = "flowbar2.hostPublicAddress"
 

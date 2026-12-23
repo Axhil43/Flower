@@ -52,6 +52,10 @@ final class FlowbarDCServerStore: ObservableObject {
     /// Usernames the owner added that have not signed up yet.
     @Published private(set) var expected: [String] = []
     @Published private(set) var isJoining = false
+    /// Conversations with someone whose security key is not the one seen before.
+    @Published private(set) var changedRooms: Set<String> = []
+    /// Owner only: messages the server still holds from before encryption.
+    @Published private(set) var readableCount = 0
     @Published private(set) var serverAddress: String
 
     private var key: SymmetricKey?
@@ -61,7 +65,16 @@ final class FlowbarDCServerStore: ObservableObject {
     private var authContext: LAContext?
     private var afterUnlock: [() -> Void] = []
     /// Bumped on every lock or mode change, so late network replies are dropped.
-    private var session = 0
+    private var session = 0 {
+        didSet {
+            isRefreshing = false
+            refreshAgain = false
+        }
+    }
+    /// Holds the keys that lock and open messages while unlocked.
+    private var vault: FlowerVault?
+    private var isRefreshing = false
+    private var refreshAgain = false
 
     private struct Snapshot: Codable {
         var channels: [FlowbarDCChannel]
@@ -219,6 +232,9 @@ final class FlowbarDCServerStore: ObservableObject {
         people = []
         expected = []
         attachmentCache = [:]
+        changedRooms = []
+        readableCount = 0
+        vault = nil
         key = nil
         token = ""
         notice = nil
@@ -244,6 +260,11 @@ final class FlowbarDCServerStore: ObservableObject {
         case .local:
             guard openLocal() else { return false }
         case .team:
+            guard let opened = FlowerVault.load() else {
+                notice = "The keychain did not hand over your message key. Unlock again and choose Always Allow."
+                return false
+            }
+            vault = opened
             token = FlowbarKeychain.string(Self.tokenKey)
             membership = token.isEmpty ? "none" : (UserDefaults.standard.string(forKey: Self.membershipKey) ?? "pending")
             channels = FlowbarDCChannel.defaults
@@ -372,7 +393,7 @@ final class FlowbarDCServerStore: ObservableObject {
                 self.save()
                 self.pushToWebhookIfConfigured(channel: target, author: author, text: body)
             case .team:
-                let role = ["Claude", "GPT", "Gemini", "R&D", "Flower AI", "My AI", "Groq"].contains(roleTag) ? roleTag : "You"
+                let role = FlowbarAIProvider.allCases.contains(where: { $0.shortName == roleTag }) ? roleTag : "You"
                 self.sendTeam(channel: target, text: body, role: role, attachment: attachmentBase64PNG)
             }
         }
@@ -384,7 +405,7 @@ final class FlowbarDCServerStore: ObservableObject {
     }
 
     private func sendTeam(channel: String, text: String, role: String, attachment: String?) {
-        guard let url = FlowbarServerClient.url(from: serverAddress), !token.isEmpty else {
+        guard let vault, let url = FlowbarServerClient.url(from: serverAddress), !token.isEmpty else {
             sendError = "Not sent. Join a server first."
             restore(text, to: channel)
             return
@@ -398,8 +419,9 @@ final class FlowbarDCServerStore: ObservableObject {
         messages.append(draft)
         Task { @MainActor in
             do {
-                try await client.post(channel: channel, text: text, role: role,
-                                      attachment: attachment.map(Self.fitForUpload))
+                let image = attachment.map(Self.fitForUpload).flatMap { Data(base64Encoded: $0) }
+                let sealed = try vault.seal(text: text, role: role, image: image, for: channel)
+                try await client.post(channel: channel, text: sealed.text, attachment: sealed.image)
                 guard started == session else { return }
                 refreshTeam()
             } catch {
@@ -594,6 +616,32 @@ final class FlowbarDCServerStore: ObservableObject {
         }
     }
 
+    /// Digits both people can compare to be sure nobody reads along.
+    func safetyCode(for channel: FlowbarDCChannel) -> String? {
+        vault?.safetyCode(for: channel.id)
+    }
+
+    /// The conversation whose key has to be checked before writing here. In a
+    /// channel that is the owner's, who hands out the channel keys.
+    func untrustedRoom(for channel: FlowbarDCChannel) -> String? {
+        let room = channel.isPerson ? channel.id : "@" + (vault?.ownerID ?? "")
+        return changedRooms.contains(room) ? room : nil
+    }
+
+    func trustNewKey(of room: String) {
+        vault?.trustNewKey(of: room)
+        changedRooms.remove(room)
+        refreshTeam()
+    }
+
+    /// Owner only: erases what was sent before messages were encrypted.
+    func eraseReadableMessages() {
+        withTeam { client in
+            try await client.eraseReadable()
+            return { $0.refreshTeam() }
+        }
+    }
+
     func leaveServer() {
         if isOwner || FlowbarServerHost.shared.isEnabled { FlowbarServerHost.shared.stop() }
         session += 1
@@ -606,34 +654,109 @@ final class FlowbarDCServerStore: ObservableObject {
         isOwner = false
         people = []
         expected = []
+        changedRooms = []
+        readableCount = 0
+        // Without what belonged to that server. The private key itself is kept.
+        vault = isUnlocked && mode == .team ? FlowerVault.load() : nil
         notice = nil
     }
 
     func refreshTeam() {
-        guard isUnlocked, mode == .team, !token.isEmpty else { return }
+        guard isUnlocked, mode == .team, !token.isEmpty, let current = vault else { return }
+        // One at a time: two at once could each make a new channel key.
+        guard !isRefreshing else {
+            refreshAgain = true
+            return
+        }
+        isRefreshing = true
+        let started = session
         let channel = selectedChannelId
         let cached = attachmentCache
-        withTeam { client in
+        withTeam(finally: { [weak self] in
+            guard let self, started == self.session else { return }
+            self.isRefreshing = false
+            if self.refreshAgain {
+                self.refreshAgain = false
+                self.refreshTeam()
+            }
+        }) { client in
+            var keys = current
             let me = try await client.me()
+            // Before approval too, so the owner can let this member straight into the channels.
+            if me.key != keys.publicKey { try await client.setKey(keys.publicKey) }
             guard me.status == "approved" else {
                 return { $0.membership = me.status }
             }
-            let rooms = try await client.channels()
+            let rooms = try await client.rooms()
+            keys.identify(as: me.member_id ?? "", owner: rooms.owner?.id)
+            if let owner = rooms.owner { keys.meet(owner.id, key: owner.key) }
+            for room in rooms.channels where room.name.hasPrefix("@") {
+                keys.meet(String(room.name.dropFirst()), key: room.key)
+            }
+            keys.collect(rooms.keys ?? [])
             var members: FlowbarServerClient.People?
-            if me.admin == true { members = try? await client.people() }
+            if me.admin == true {
+                members = try? await client.people()
+                if let members { try await keys.handOut(to: members.members, through: client) }
+            }
             let everyone = members
             // The chosen conversation may belong to another server or a removed member.
             var posts: [FlowbarServerClient.Message] = []
-            if rooms.contains(where: { $0.name == channel }) {
+            if rooms.channels.contains(where: { $0.name == channel }) {
                 posts = try await client.messages(in: channel)
             }
+
+            let lock = keys.room(channel)
+            let peer = rooms.channels.first { $0.name == channel }?.topic ?? ""
             var images = cached
-            for post in posts where post.has_attachment && images[post.id] == nil {
-                images[post.id] = try await client.attachment(of: post.id)
+            var loaded: [FlowbarDCMessage] = []
+            for post in posts {
+                let isSealed = FlowerVault.isSealed(post.text)
+                let opened = isSealed ? lock.open(post.text) : nil
+                if post.has_attachment, images[post.id] == nil,
+                   let picture = try? await client.attachment(of: post.id) {
+                    if let opened {
+                        images[post.id] = lock.openImage(picture, of: opened)?.base64EncodedString()
+                    } else if !isSealed {
+                        images[post.id] = picture
+                    }
+                }
+                // Between two people the key itself proves who wrote it.
+                var author = post.author
+                if let opened, channel.hasPrefix("@") { author = opened.isMine ? me.name : peer }
+                loaded.append(FlowbarDCMessage(
+                    id: post.id, channelId: post.channel, author: author,
+                    roleTag: opened?.role ?? (isSealed ? "You" : post.role),
+                    text: opened?.text ?? (isSealed ? "This message was locked for a key this Mac does not have." : post.text),
+                    timestamp: Date(timeIntervalSince1970: post.ts),
+                    attachmentBase64PNG: images[post.id], isUnsealed: isSealed ? nil : true
+                ))
             }
+
+            let listed: [FlowbarDCChannel] = rooms.channels.map { room in
+                // A person is listed by ID, with their name as the topic.
+                let person = room.name.hasPrefix("@")
+                var channel = FlowbarDCChannel(
+                    id: room.name,
+                    name: person ? room.topic : room.name,
+                    topic: person ? "Direct messages with \(room.topic)" : room.topic,
+                    symbol: person ? "at" : "number"
+                )
+                if let text = room.last_text {
+                    let readable = FlowerVault.isSealed(text) ? keys.room(room.name).open(text)?.text : text
+                    channel.lastText = String((readable ?? "Encrypted message").prefix(120))
+                }
+                channel.lastAuthor = room.last_author
+                channel.lastDate = room.last_ts.map { Date(timeIntervalSince1970: $0) }
+                return channel
+            }
+
             let fetched = images
-            let loaded = posts
+            let shown = loaded
+            let opened = keys
             return { store in
+                store.vault = opened
+                if store.changedRooms != opened.changedRooms { store.changedRooms = opened.changedRooms }
                 store.attachmentCache = fetched
                 store.membership = me.status
                 store.myName = me.name
@@ -641,31 +764,13 @@ final class FlowbarDCServerStore: ObservableObject {
                 if let everyone {
                     if store.people != everyone.members { store.people = everyone.members }
                     if store.expected != everyone.expected ?? [] { store.expected = everyone.expected ?? [] }
+                    if store.readableCount != everyone.readable ?? 0 { store.readableCount = everyone.readable ?? 0 }
                 }
-                store.channels = rooms.map { room in
-                    // A person is listed by ID, with their name as the topic.
-                    let person = room.name.hasPrefix("@")
-                    var channel = FlowbarDCChannel(
-                        id: room.name,
-                        name: person ? room.topic : room.name,
-                        topic: person ? "Direct messages with \(room.topic)" : room.topic,
-                        symbol: person ? "at" : "number"
-                    )
-                    channel.lastText = room.last_text
-                    channel.lastAuthor = room.last_author
-                    channel.lastDate = room.last_ts.map { Date(timeIntervalSince1970: $0) }
-                    return channel
-                }
+                store.channels = listed
                 store.markSeen()
                 // Another conversation may have been opened while this was loading.
                 guard store.selectedChannelId == channel else { return }
-                store.messages = loaded.map {
-                    FlowbarDCMessage(
-                        id: $0.id, channelId: $0.channel, author: $0.author, roleTag: $0.role,
-                        text: $0.text, timestamp: Date(timeIntervalSince1970: $0.ts),
-                        attachmentBase64PNG: fetched[$0.id]
-                    )
-                }
+                store.messages = shown
             }
         }
     }
@@ -673,15 +778,18 @@ final class FlowbarDCServerStore: ObservableObject {
     /// Runs a request, then applies its result only if nothing has locked or
     /// switched the store in the meantime.
     private func withTeam(
+        finally: (() -> Void)? = nil,
         _ work: @escaping (FlowbarServerClient) async throws -> (FlowbarDCServerStore) -> Void
     ) {
         guard let url = FlowbarServerClient.url(from: serverAddress), !token.isEmpty else {
             notice = "Join a server first."
+            finally?()
             return
         }
         let client = FlowbarServerClient(base: url, token: token)
         let started = session
         Task { @MainActor in
+            defer { finally?() }
             do {
                 let apply = try await work(client)
                 guard started == session else { return }

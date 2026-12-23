@@ -68,12 +68,14 @@ enum FlowbarCommand: Equatable {
     case mode(FlowbarMode)
     case explain(String)
     case light
+    case snow
+    case christmasLights
     case record
     case panic
     case tool(FlowbarTool)
     case unknown(String)
 
-    static let helpText = "/dim 40 · /bright 80 · /warm 20 · /panel 30 (or up, down) · /clear · /left · /right · /hide · /annotate · /lock · /focus · /study · /night · /explain your question · /light · /calc · /convert · /clock · /record · /panic"
+    static let helpText = "/dim 40 · /bright 80 · /warm 20 · /panel 30 (or up, down) · /clear · /left · /right · /hide · /annotate · /lock · /focus · /study · /night · /explain your question · /light · /calc · /convert · /clock · /snow · /lights · /record · /panic"
 
     /// Nil when the text is an ordinary message rather than a command.
     static func parse(_ input: String) -> FlowbarCommand? {
@@ -104,6 +106,8 @@ enum FlowbarCommand: Equatable {
         case ("study", _): return .mode(.study)
         case ("night", _): return .mode(.night)
         case ("light", _): return .light
+        case ("snow", _): return .snow
+        case ("lights", _), ("christmas", _): return .christmasLights
         case ("record", _): return .record
         case ("panic", _): return .panic
         case ("calc", _), ("calculator", _): return .tool(.calculator)
