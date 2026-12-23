@@ -208,6 +208,37 @@ class ServerTests(unittest.TestCase):
     def test_strangers_cannot_send_large_requests(self):
         self.assertEqual(self.call("join", {"code": "x" * 5000, "name": "eve"})[0], 413)
 
+    def sign_up(self, name, key=None):
+        return self.call("signup", {"key": self.store.app_key() if key is None else key, "name": name})
+
+    def test_signing_up_in_the_app_waits_for_the_owner(self):
+        owner = self.store.own("akhil")
+        self.assertEqual(self.sign_up("eve", key="guess")[0], 403)
+        status, sam = self.sign_up("@Sam")
+        self.assertEqual((status, sam["name"], sam["status"]), (201, "sam", "pending"))
+        self.assertEqual(self.call("channels", token=sam["token"])[0], 403)
+        self.assertEqual(self.sign_up("sam")[0], 409)
+        # Adding someone who already waits lets them in.
+        self.assertEqual(self.call("expected", {"name": "@sam"}, owner)[0], 200)
+        self.assertEqual(self.call("channels", token=sam["token"])[0], 200)
+
+    def test_someone_added_by_name_comes_straight_in_once(self):
+        owner = self.store.own("akhil")
+        self.call("expected", {"name": "krishiv"}, owner)
+        self.assertEqual(self.call("members", token=owner)[1]["expected"], ["krishiv"])
+        friend = self.sign_up("krishiv")[1]
+        self.assertEqual(friend["status"], "approved")
+        self.assertEqual(self.call("members", token=owner)[1]["expected"], [])
+        self.assertEqual(self.call("expected", {"name": "eve"}, friend["token"])[0], 403)
+        self.call("expected", {"name": "bob"}, owner)
+        self.call("expected", {"name": "bob", "remove": "yes"}, owner)
+        self.assertEqual(self.sign_up("bob")[1]["status"], "pending")
+
+    def test_the_waiting_list_is_limited(self):
+        for number in range(fs.MAX_WAITING):
+            self.store.sign_up("p%d.x" % number)
+        self.assertEqual(self.sign_up("late")[0], 429)
+
     def test_an_older_database_is_upgraded(self):
         path = os.path.join(self.directory.name, "old")
         os.makedirs(path)

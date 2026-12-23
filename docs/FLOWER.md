@@ -25,9 +25,15 @@ Brightness needs Display brightness switched on in Settings.
 
 1. Install [Tailscale](https://tailscale.com) and sign in. It gives your Mac an `https://` address.
 2. In Flower, open Messages, People, and press **Start** under "Start my own private server".
-3. Press **Invite someone** and send the copied message to one friend. The link works once, for 24 hours.
-4. Your friend pastes it under "I have an invite" and picks a username.
-5. Press **Let in** when their name appears.
+3. Build Flower once more. From now on, copies built on your Mac know your server.
+4. Under **Members**, press **Copy Flower for a friend** and give them the zip. They open it once with System Settings, Privacy & Security, **Open Anyway**.
+5. Your friend opens Messages and creates a username.
+6. Press **Let in** when the name appears. Or press **Add friend** first and type the `@username` you agreed on; whoever signs up with it comes straight in.
+
+Only copies built on your Mac can sign up this way. For anyone else, **Copy
+invite link** makes a link that works once, for 24 hours. Your server's address
+and sign-up key are put in the app, not in this repository, so give your copy
+only to people you trust.
 
 The server runs while Flower is open and your Mac is awake. **Members** removes
 people. The address is reachable from the internet, but a stranger gets nothing

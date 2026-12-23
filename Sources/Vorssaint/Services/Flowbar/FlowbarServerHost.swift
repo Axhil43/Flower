@@ -10,7 +10,7 @@ final class FlowbarServerHost: ObservableObject {
 
     static let localAddress = "http://127.0.0.1:8787"
     private static let port = "8787"
-    private static let version = 2
+    private static let version = 3
     private static let enabledKey = "flowbar2.hostServer"
     private static let publicKey = "flowbar2.hostPublicAddress"
 
@@ -158,6 +158,25 @@ final class FlowbarServerHost: ObservableObject {
         let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         if let found = reply?["flower"] as? Int, found >= version { return true }
         throw Failure(errorDescription: "An older message server is still running. Close the Terminal window it runs in, then try again.")
+    }
+
+    /// Zips this copy of Flower into Downloads, to hand to a friend.
+    @MainActor
+    func packForFriend() async {
+        guard FlowbarServerClient.Home.current != nil else {
+            problem = "Build Flower once more first, so friends' copies can find your server."
+            return
+        }
+        let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory())
+        let file = folder.appendingPathComponent("Flower for friends.zip")
+        let result = try? await Self.run(URL(fileURLWithPath: "/usr/bin/ditto"),
+                                         ["-c", "-k", "--keepParent", Bundle.main.bundlePath, file.path], seconds: 120)
+        if result?.status == 0 {
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+        } else {
+            problem = "Flower could not be copied to Downloads."
+        }
     }
 
     // MARK: - Reaching friends

@@ -24,6 +24,19 @@ struct FlowbarServerClient {
         let admin: Bool
     }
 
+    /// The server that whoever built this copy of Flower runs, if any.
+    struct Home {
+        let address: String
+        let key: String
+
+        static let current: Home? = {
+            guard let address = Bundle.main.object(forInfoDictionaryKey: "FlowerHomeAddress") as? String,
+                  let key = Bundle.main.object(forInfoDictionaryKey: "FlowerHomeKey") as? String,
+                  !address.isEmpty, !key.isEmpty else { return nil }
+            return Home(address: address, key: key)
+        }()
+    }
+
     /// The address and one-time code inside an invite, whatever text is around it.
     struct Invite: Equatable {
         let address: String
@@ -63,7 +76,11 @@ struct FlowbarServerClient {
     }
 
     private struct Code: Decodable { let code: String }
-    private struct People: Decodable { let members: [Person] }
+    struct People: Decodable {
+        let members: [Person]
+        /// Usernames the owner added that nobody has signed up with yet.
+        let expected: [String]?
+    }
     private struct Channels: Decodable { let channels: [Channel] }
     private struct Messages: Decodable { let messages: [Message] }
     private struct Created: Decodable {}
@@ -97,9 +114,21 @@ struct FlowbarServerClient {
         return reply.code
     }
 
-    func people() async throws -> [Person] {
-        let reply: People = try await send("v1/members")
-        return reply.members
+    func people() async throws -> People {
+        try await send("v1/members")
+    }
+
+    func signUp(key: String, name: String) async throws -> Joined {
+        try await send("v1/signup", body: ["key": key, "name": name])
+    }
+
+    /// Owner only: lets in whoever has, or will pick, this username.
+    func add(_ name: String) async throws {
+        let _: Created = try await send("v1/expected", body: ["name": name])
+    }
+
+    func cancelAdding(_ name: String) async throws {
+        let _: Created = try await send("v1/expected", body: ["name": name, "remove": "yes"])
     }
 
     func setStatus(_ status: String, of person: String) async throws {

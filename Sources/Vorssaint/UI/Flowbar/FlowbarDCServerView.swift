@@ -97,8 +97,20 @@ struct FlowbarDCServerView: View {
                         .font(.system(size: 13, weight: .semibold))
                     Button("Forget this server") { store.leaveServer() }
                 default:
-                    joinCard
-                    ownServerCard
+                    if FlowbarServerClient.Home.current != nil && !host.isEnabled {
+                        signUpCard
+                        DisclosureGroup("Other ways to start") {
+                            VStack(spacing: 8) {
+                                joinCard
+                                ownServerCard
+                            }
+                            .padding(.top, 6)
+                        }
+                        .font(.system(size: 11))
+                    } else {
+                        joinCard
+                        ownServerCard
+                    }
                 }
                 notice
             }
@@ -106,6 +118,24 @@ struct FlowbarDCServerView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onChange(of: store.membership) { _, _ in inviteText = "" }
+    }
+
+    private var signUpCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Create your username")
+                .font(.system(size: 14, weight: .semibold))
+            Text("Friends find you by it. Your friend who runs this server lets you in.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            TextField("@username", text: $username)
+                .flowerField()
+                .onSubmit { store.signUp(name: username) }
+            Button("Create") { store.signUp(name: username) }
+                .buttonStyle(.borderedProminent)
+                .disabled(username.isEmpty || store.isJoining)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .flowerCard()
     }
 
     private var joinCard: some View {
@@ -161,22 +191,15 @@ struct FlowbarDCServerView: View {
                 }
 
                 HStack(spacing: 6) {
-                    Button { invite() } label: {
-                        Label(copiedInvite ? "Invite copied" : "Invite someone",
-                              systemImage: copiedInvite ? "checkmark" : "person.badge.plus")
+                    Button { composing = true } label: {
+                        Label("Add friend", systemImage: "person.badge.plus")
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(host.publicAddress == nil)
                     Button(managing ? "Hide members" : "Members") { managing.toggle() }
                     Spacer()
                 }
                 .controlSize(.small)
 
-                if copiedInvite {
-                    Text("Paste it in a text to one friend. It works once, for 24 hours. When they use it, you let them in here.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
                 if managing { memberList }
             }
             .padding(.horizontal, FlowerStyle.pad)
@@ -205,6 +228,26 @@ struct FlowbarDCServerView: View {
                 }
                 .controlSize(.small)
             }
+            ForEach(store.expected, id: \.self) { name in
+                HStack {
+                    Text(verbatim: "@\(name)")
+                        .font(.system(size: 12))
+                    Text("added, not signed up yet")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Cancel") { store.cancelAdding(name) }
+                }
+                .controlSize(.small)
+            }
+            Divider()
+            HStack(spacing: 6) {
+                Button("Copy Flower for a friend") { Task { await host.packForFriend() } }
+                Button(copiedInvite ? "Link copied" : "Copy invite link") { invite() }
+                    .disabled(host.publicAddress == nil)
+                Spacer()
+            }
+            .controlSize(.small)
         }
         .flowerCard(padding: 9)
     }
@@ -405,7 +448,7 @@ struct FlowbarDCServerView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    Text(recipientMissing ? "No approved member has that name, or a channel cannot use it."
+                    Text(recipientMissing ? (store.isOwner ? "They have not signed up yet. You can add them now." : "Nobody here has that name.")
                          : "Start with # to make a channel for everyone.")
                         .font(.system(size: 11))
                         .foregroundStyle(recipientMissing ? Color.orange : Color.secondary)
@@ -414,6 +457,20 @@ struct FlowbarDCServerView: View {
                     Text("Use letters A to Z or numbers in the name.")
                         .font(.system(size: 11))
                         .foregroundStyle(.orange)
+                }
+                if recipientMissing && store.isOwner {
+                    Button {
+                        store.addPerson(recipient)
+                        managing = true
+                        closeNewMessage()
+                    } label: {
+                        Text(verbatim: "Add @\(recipient.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")))")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.large)
+                    Text("Whoever signs up with this name comes straight in, so agree on the name first.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 }
                 Button(action: startChat) {
                     Text(store.mode == .team ? "Start Chat" : "Create")

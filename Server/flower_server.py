@@ -19,6 +19,7 @@ directory, which only your user account can read, so turn on disk encryption.
 
 import argparse
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -33,7 +34,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 2
+VERSION = 3
 JOIN_PAGE = b"""<!doctype html><meta name="viewport" content="width=device-width"><title>Flower invite</title>
 <body style="font:17px/1.5 system-ui;max-width:32em;margin:15vh auto;padding:0 1em">
 <h1>You are invited to Flower</h1>
@@ -41,6 +42,7 @@ JOIN_PAGE = b"""<!doctype html><meta name="viewport" content="width=device-width
 <p>Do not have Flower yet? <a href="https://github.com/Axhil43/Flower">Get it here</a>.</p>"""
 MAX_BODY = 6 * 1024 * 1024
 MAX_TEXT = 20_000
+MAX_WAITING = 50
 ROLES = {"You", "Claude", "GPT", "Gemini", "R&D", "Flower AI", "My AI", "Groq"}
 USERNAME = re.compile(r"^[a-z0-9_.]{2,20}$")
 CHANNEL = re.compile(r"^[a-z0-9-]{1,40}$")
@@ -71,6 +73,8 @@ class Store:
                 CREATE TABLE IF NOT EXISTS members(
                     id TEXT PRIMARY KEY, name TEXT, token TEXT UNIQUE,
                     status TEXT, created REAL);
+                CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT);
+                CREATE TABLE IF NOT EXISTS expected(name TEXT PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS channels(name TEXT PRIMARY KEY, topic TEXT);
                 CREATE TABLE IF NOT EXISTS messages(
                     seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, channel TEXT,
@@ -111,6 +115,32 @@ class Store:
                 (member, name, digest(token), time.time()),
             )
         return member, token
+
+    def app_key(self):
+        """Built into the owner's copies of the app. Only those can ask to join
+        without an invite, so strangers who find the address cannot."""
+        with self.open() as db:
+            db.execute("INSERT OR IGNORE INTO settings VALUES('app-key', ?)", (secrets.token_urlsafe(24),))
+            return db.execute("SELECT value FROM settings WHERE name = 'app-key'").fetchone()[0]
+
+    def sign_up(self, name):
+        """ID, token and status; "" for a taken name, None when too many wait."""
+        member, token = uuid.uuid4().hex[:8], secrets.token_urlsafe(32)
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM members WHERE lower(name) = ?", (name,)).fetchone():
+                return ""
+            # Someone the owner has already added by name comes straight in.
+            added = db.execute("DELETE FROM expected WHERE name = ?", (name,)).rowcount == 1
+            waiting = db.execute("SELECT count(*) FROM members WHERE status = 'pending'").fetchone()[0]
+            if not added and waiting >= MAX_WAITING:
+                return None
+            status = "approved" if added else "pending"
+            db.execute(
+                "INSERT INTO members(id, name, token, status, created) VALUES(?, ?, ?, ?, ?)",
+                (member, name, digest(token), status, time.time()),
+            )
+        return member, token, status
 
     def own(self, name):
         """A new token for the person who runs this server.
@@ -330,7 +360,8 @@ class Handler(BaseHTTPRequestHandler):
         self.owner()
         with self.server.store.open() as db:
             rows = db.execute("SELECT id, name, status, admin FROM members ORDER BY created").fetchall()
-        self.reply(200, {"members": [
+            expected = [row[0] for row in db.execute("SELECT name FROM expected ORDER BY name")]
+        self.reply(200, {"expected": expected, "members": [
             {"id": i, "name": n, "status": s, "admin": bool(a)} for i, n, s, a in rows]})
 
     def post_v1_members(self, query):
@@ -349,15 +380,42 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(404, "No such member")
         self.reply(200, {"id": member})
 
+    def post_v1_signup(self, query):
+        if self.server.limiter.blocked(self.address()):
+            raise Refused(429, "Too many attempts. Try again later.")
+        data = self.body(limit=4096)
+        key = text_field(data, "key", 100)
+        if not hmac.compare_digest(key.encode(), self.server.store.app_key().encode()):
+            self.deny(403, "This copy of Flower cannot sign up here")
+        name = username(data)
+        joined = self.server.store.sign_up(name)
+        if joined is None:
+            raise Refused(429, "Too many people are waiting. Try again later.")
+        if not joined:
+            raise Refused(409, "That username is taken. Pick another one.")
+        self.reply(201, {"name": name, "member_id": joined[0], "token": joined[1], "status": joined[2]})
+
+    def post_v1_expected(self, query):
+        """The owner adds someone by username, before or after they sign up."""
+        self.owner()
+        data = self.body()
+        name = username(data)
+        with self.server.store.open() as db:
+            if data.get("remove") == "yes":
+                db.execute("DELETE FROM expected WHERE name = ?", (name,))
+            elif not db.execute(
+                "UPDATE members SET status = 'approved' WHERE lower(name) = ?", (name,)
+            ).rowcount:
+                db.execute("INSERT OR IGNORE INTO expected VALUES(?)", (name,))
+        self.reply(200, {"name": name})
+
     def post_v1_join(self, query):
         # Checked before the code, so a blocked address learns nothing.
         if self.server.limiter.blocked(self.address()):
             raise Refused(429, "Too many attempts. Try again later.")
         data = self.body(limit=4096)
         code = text_field(data, "code", 100)
-        name = text_field(data, "name", 40).strip().lstrip("@").lower()
-        if not USERNAME.match(name):
-            raise Refused(400, "Use 2 to 20 letters, numbers, dots or underscores as your username")
+        name = username(data)
         joined = self.server.store.join(code, name)
         if joined is None:
             self.deny(403, "That invite code is not valid")
@@ -456,6 +514,13 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(201, {"id": identifier})
 
 
+def username(data):
+    name = text_field(data, "name", 40).strip().lstrip("@").lower()
+    if not USERNAME.match(name):
+        raise Refused(400, "Use 2 to 20 letters, numbers, dots or underscores as a username")
+    return name
+
+
 def text_field(data, key, limit):
     value = data.get(key, "")
     if not isinstance(value, str) or len(value) > limit:
@@ -501,6 +566,7 @@ def main(argv=None):
     serve.add_argument("--key")
     serve.add_argument("--with-parent", action="store_true", help="stop when the program that started this ends")
     commands.add_parser("owner").add_argument("name")
+    commands.add_parser("app-key")
     commands.add_parser("invite")
     commands.add_parser("members")
     for name in ("approve", "revoke", "delete"):
@@ -525,6 +591,8 @@ def main(argv=None):
         if token is None:
             raise SystemExit("Someone on your server already uses that name. Pick another one.")
         print(json.dumps({"name": name, "token": token}))
+    elif args.command == "app-key":
+        print(store.app_key())
     elif args.command == "invite":
         print(store.invite())
     elif args.command == "members":

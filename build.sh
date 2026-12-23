@@ -810,6 +810,17 @@ FAN_HELPER_VERSION="$(
 )"
 /usr/libexec/PlistBuddy -c "Add :VorssaintFanControlHelperVersion string '$FAN_HELPER_VERSION'" \
     "$STAGE/Contents/Info.plist"
+# When this Mac hosts a message server, copies built here know where to sign up.
+# The address and key go into the app only, never into the repository.
+HOME_ADDRESS="$(defaults read "$APP_BUNDLE_ID" flowbar2.hostPublicAddress 2>/dev/null || true)"
+if [[ "$HOME_ADDRESS" == https://* ]]; then
+    HOME_KEY="$(python3 Server/flower_server.py app-key 2>/dev/null || true)"
+    if [[ -n "$HOME_KEY" ]]; then
+        /usr/libexec/PlistBuddy -c "Add :FlowerHomeAddress string '$HOME_ADDRESS'" "$STAGE/Contents/Info.plist"
+        /usr/libexec/PlistBuddy -c "Add :FlowerHomeKey string '$HOME_KEY'" "$STAGE/Contents/Info.plist"
+        echo "  friends who get this copy can sign up on your message server"
+    fi
+fi
 printf 'APPL????' > "$STAGE/Contents/PkgInfo"
 cp build/AppIcon.icns "$STAGE/Contents/Resources/AppIcon.icns"
 cp Server/flower_server.py "$STAGE/Contents/Resources/flower_server.py"
