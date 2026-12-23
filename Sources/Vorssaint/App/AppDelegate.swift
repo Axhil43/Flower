@@ -115,6 +115,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // timer or shortcut. The onboarding can replace this set after the
         // person chooses what they actually want.
         FeaturePreset.prepareFirstRunAvailability(preserving: configuredFeatureKeys)
+        #if FLOWER_BUILD
+        if !UserDefaults.standard.bool(forKey: "flower.initialized") {
+            UserDefaults.standard.set(true, forKey: AppFeature.notch.availabilityKey)
+            UserDefaults.standard.set(true, forKey: DefaultsKey.notchEnabled)
+            UserDefaults.standard.set(true, forKey: DefaultsKey.notchAgentsEnabled)
+            UserDefaults.standard.set(true, forKey: "flower.initialized")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                FlowbarSideDockController.shared.show(tab: .chat)
+            }
+        }
+        #endif
 
         // Redo a launch at login registration the system lost. The stored
         // choice is the last thing the user expressed in the app; startup

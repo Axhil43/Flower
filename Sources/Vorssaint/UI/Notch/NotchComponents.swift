@@ -215,6 +215,17 @@ struct NotchIslandContextMenu: View {
         } label: {
             Label(service.pinned ? text.unpin : text.pin, systemImage: service.pinned ? "pin.slash" : "pin")
         }
+        Button {
+            FlowerQuickAssistantController.shared.toggle()
+        } label: {
+            Label("Flower Chatbot", systemImage: "sparkle")
+        }
+        Button {
+            FlowbarAIService.shared.activeProvider = .flower
+            FlowbarSideDockController.shared.show(tab: .chat)
+        } label: {
+            Label("Open Flower Side Hub", systemImage: "sidebar.right")
+        }
         Button(action: service.openSettings) {
             Label(l10n.s.menuSettings, systemImage: "gearshape")
         }

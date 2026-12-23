@@ -1,0 +1,5 @@
+Flower Chatbot uses Qwen2.5-1.5B-Instruct by the Qwen team.
+Original model https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct
+MLX conversion https://huggingface.co/mlx-community/Qwen2.5-1.5B-Instruct-4bit
+The base model is distributed under the Apache License, Version 2.0.
+The Flower adapter was fine-tuned on the examples in data/.

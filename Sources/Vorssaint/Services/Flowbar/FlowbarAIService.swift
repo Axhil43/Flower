@@ -11,12 +11,13 @@ final class FlowbarAIService: ObservableObject {
     static let shared = FlowbarAIService()
 
     @Published var messagesByProvider: [FlowbarAIProvider: [FlowbarChatMessage]] = [
+        .flower: [],
         .group: [],
         .claude: [],
         .gpt: [],
         .gemini: []
     ]
-    @Published var activeProvider: FlowbarAIProvider = .group
+    @Published var activeProvider: FlowbarAIProvider = .flower
     @Published var activeTutor: FlowbarTutorAgent = FlowbarTutorAgent.builtIn[0]
     @Published var isBusy = false
     @Published var statusLine: String?
@@ -30,14 +31,31 @@ final class FlowbarAIService: ObservableObject {
         return URLSession(configuration: cfg)
     }()
 
+    private var historyURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("Flower", isDirectory: true).appendingPathComponent("chat-history.json")
+    }
+
     private init() {
-        let welcome = FlowbarChatMessage(
-            role: "system",
-            senderName: "Flower R&D",
-            provider: .group,
-            text: "Welcome to the Flower R&D Group Chat. Ask once to query Claude, GPT, and Gemini in parallel — add API keys in the API tab anytime. You can also annotate your screen and attach it straight to any prompt."
-        )
-        messagesByProvider[.group] = [welcome]
+        if let data = try? Data(contentsOf: historyURL),
+           let saved = try? JSONDecoder().decode([String: [FlowbarChatMessage]].self, from: data) {
+            for (key, messages) in saved {
+                if let provider = FlowbarAIProvider(rawValue: key) {
+                    messagesByProvider[provider] = messages
+                }
+            }
+        }
+    }
+
+    private func saveHistory() {
+        let saved = Dictionary(uniqueKeysWithValues: messagesByProvider.map { ($0.key.rawValue, Array($0.value.suffix(80))) })
+        guard let data = try? JSONEncoder().encode(saved) else { return }
+        do {
+            try FileManager.default.createDirectory(at: historyURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: historyURL, options: .atomic)
+        } catch {
+            statusLine = "Chat history could not be saved."
+        }
     }
 
     func messages(for provider: FlowbarAIProvider) -> [FlowbarChatMessage] {
@@ -46,6 +64,7 @@ final class FlowbarAIService: ObservableObject {
 
     func clear(provider: FlowbarAIProvider) {
         messagesByProvider[provider] = []
+        saveHistory()
     }
 
     func attachScreenshot(pngData: Data) {
@@ -65,6 +84,7 @@ final class FlowbarAIService: ObservableObject {
 
         let imageBase64 = pendingAttachmentBase64PNG
         let tutor = activeTutor
+        let history = messages(for: provider)
         clearAttachment()
 
         let userMessage = FlowbarChatMessage(
@@ -85,6 +105,22 @@ final class FlowbarAIService: ObservableObject {
 
         let settings = FlowbarSettings.shared
         let systemPrompt = tutor.systemPrompt
+
+        if provider == .flower {
+            statusLine = "Flower is thinking..."
+            do {
+                let reply = try await FlowerLocalModel.complete(
+                    prompt: trimmed, instructions: systemPrompt, history: history,
+                    imageBase64PNG: imageBase64, settings: settings
+                )
+                append(FlowbarChatMessage(role: "assistant", senderName: "Flower Chatbot",
+                                          provider: .flower, text: reply, agentName: tutor.name), to: .flower)
+            } catch {
+                append(FlowbarChatMessage(role: "system", senderName: "Flower Chatbot",
+                                          provider: .flower, text: error.localizedDescription), to: .flower)
+            }
+            return
+        }
 
         if provider == .group {
             let enabled: [FlowbarAIProvider] = [.claude, .gpt, .gemini].filter { settings.hasKey(for: $0) }
@@ -209,6 +245,7 @@ final class FlowbarAIService: ObservableObject {
         var list = messagesByProvider[provider] ?? []
         list.append(message)
         messagesByProvider[provider] = list
+        saveHistory()
     }
 
     private func querySingle(
@@ -224,7 +261,7 @@ final class FlowbarAIService: ObservableObject {
             return try await callOpenAI(prompt: prompt, systemPrompt: systemPrompt, imageBase64PNG: imageBase64PNG)
         case .gemini:
             return try await callGemini(prompt: prompt, systemPrompt: systemPrompt, imageBase64PNG: imageBase64PNG)
-        case .group:
+        case .flower, .group:
             throw FlowbarAIError.invalidProvider
         }
     }

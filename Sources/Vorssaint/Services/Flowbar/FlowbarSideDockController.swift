@@ -22,6 +22,8 @@ final class FlowbarSideDockController: ObservableObject {
     private var hideTimer: Timer?
     private var hotKeyToggleRef: EventHotKeyRef?
     private var hotKeyAnnotateRef: EventHotKeyRef?
+    private var hotKeyControlRef: EventHotKeyRef?
+    private var hotKeyQuickRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
     private var started = false
 
@@ -77,6 +79,7 @@ final class FlowbarSideDockController: ObservableObject {
 
         let finalFrame = NSRect(x: finalX, y: targetY, width: width, height: targetHeight)
         if !isVisible {
+            FlowerFeedback.tap()
             panel.setFrame(NSRect(x: startX, y: targetY, width: width, height: targetHeight), display: true)
             panel.alphaValue = 0.0
             panel.orderFrontRegardless()
@@ -98,6 +101,7 @@ final class FlowbarSideDockController: ObservableObject {
 
     func hide() {
         guard isVisible, let panel = dockPanel else { return }
+        FlowerFeedback.tap()
         let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens[0]
         let visible = screen.visibleFrame
         let offX = activeEdge == .left
@@ -119,7 +123,7 @@ final class FlowbarSideDockController: ObservableObject {
 
     private func ensurePanel() {
         if dockPanel != nil { return }
-        let panel = NSPanel(
+        let panel = FlowerKeyPanel(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 740),
             styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
             backing: .buffered,
@@ -226,6 +230,10 @@ final class FlowbarSideDockController: ObservableObject {
                     controller.toggle()
                 } else if hkID.id == 2 {
                     FlowbarScreenAnnotator.shared.beginCaptureAndAnnotate()
+                } else if hkID.id == 3 {
+                    controller.toggle()
+                } else if hkID.id == 4 {
+                    FlowerQuickAssistantController.shared.toggle()
                 }
             }
             return noErr
@@ -237,6 +245,8 @@ final class FlowbarSideDockController: ObservableObject {
         // ⌥⌘S (kVK_ANSI_S = 1) -> Toggle Side Dock
         RegisterEventHotKey(UInt32(kVK_ANSI_S), modifiers, EventHotKeyID(signature: sig, id: 1), GetApplicationEventTarget(), 0, &hotKeyToggleRef)
         // ⌥⌘A (kVK_ANSI_A = 0) -> Annotate Screen & Ask AI
+        RegisterEventHotKey(UInt32(kVK_ANSI_S), UInt32(controlKey | optionKey), EventHotKeyID(signature: sig, id: 3), GetApplicationEventTarget(), 0, &hotKeyControlRef)
+        RegisterEventHotKey(UInt32(kVK_ANSI_F), UInt32(controlKey | optionKey), EventHotKeyID(signature: sig, id: 4), GetApplicationEventTarget(), 0, &hotKeyQuickRef)
         RegisterEventHotKey(UInt32(kVK_ANSI_A), modifiers, EventHotKeyID(signature: sig, id: 2), GetApplicationEventTarget(), 0, &hotKeyAnnotateRef)
     }
 
@@ -245,6 +255,8 @@ final class FlowbarSideDockController: ObservableObject {
         if let l = localMouseMonitor { NSEvent.removeMonitor(l) }
         if let h1 = hotKeyToggleRef { UnregisterEventHotKey(h1) }
         if let h2 = hotKeyAnnotateRef { UnregisterEventHotKey(h2) }
+        if let h3 = hotKeyControlRef { UnregisterEventHotKey(h3) }
+        if let h4 = hotKeyQuickRef { UnregisterEventHotKey(h4) }
         if let eh = eventHandlerRef { RemoveEventHandler(eh) }
     }
 }

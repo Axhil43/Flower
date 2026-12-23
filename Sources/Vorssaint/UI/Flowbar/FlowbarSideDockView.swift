@@ -23,8 +23,12 @@ struct FlowbarSideDockView: View {
                     FlowbarAIChatView()
                 case .server:
                     FlowbarDCServerView()
+                case .privateChat:
+                    FlowerPrivateChatView()
                 case .tutors:
                     FlowbarTutorsView()
+                case .whiteboard:
+                    FlowerWhiteboardView()
                 case .apps:
                     FlowbarQuickAppsView()
                 case .keys:
@@ -38,34 +42,26 @@ struct FlowbarSideDockView: View {
         }
         .background(
             ZStack {
-                VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow)
-                Color.black.opacity(settings.panelDimming * (colorScheme == .dark ? 0.72 : 0.30))
+                LinearGradient(colors: [Color(red: 0.075, green: 0.09, blue: 0.16),
+                                        Color(red: 0.045, green: 0.055, blue: 0.10)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Color.black.opacity(settings.panelDimming * 0.35)
             }
         )
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(PanelSurface.rimHighlight(for: colorScheme), lineWidth: 1)
+                .stroke(LinearGradient(colors: [Color(red: 0.35, green: 0.42, blue: 0.88).opacity(0.9),
+                                                Color.white.opacity(0.13)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.42), radius: 22, x: 0, y: 8)
+        .environment(\.colorScheme, .dark)
     }
 
     private var header: some View {
         HStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(red: 0.30, green: 0.55, blue: 1.0), Color(red: 0.62, green: 0.36, blue: 0.98)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 26, height: 26)
-                Image(systemName: "square.stack.3d.up.fill")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.white)
-            }
+            FlowerAvatar(size: 30)
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 5) {
@@ -78,7 +74,7 @@ struct FlowbarSideDockView: View {
                         .background(Color.accentColor.opacity(0.22), in: Capsule())
                         .foregroundStyle(Color.accentColor)
                 }
-                Text("\(settings.configuredModelCount)/3 APIs · ⌥⌘S toggle · ⌥⌘A annotate")
+                Text("⌃⌥S side hub · ⌃⌥F quick ask")
                     .font(.system(size: 9.5))
                     .foregroundStyle(.secondary)
             }

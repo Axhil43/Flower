@@ -24,3 +24,8 @@ CLAUDE.md
 *.xcodeproj
 xcuserdata/
 .swiftpm/
+
+# Local Flower model environments and weights
+.venv-flower/
+FlowerModel/models/
+FlowerModel/runtime/

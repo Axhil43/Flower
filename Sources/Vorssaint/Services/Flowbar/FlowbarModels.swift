@@ -29,6 +29,7 @@ enum FlowbarDockEdge: String, CaseIterable, Identifiable, Codable {
 }
 
 enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
+    case flower
     case group
     case claude
     case gpt
@@ -38,6 +39,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
 
     var displayName: String {
         switch self {
+        case .flower: return "Flower Chatbot"
         case .group: return "R&D Group"
         case .claude: return "Claude"
         case .gpt: return "GPT"
@@ -47,6 +49,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
 
     var shortName: String {
         switch self {
+        case .flower: return "Flower"
         case .group: return "R&D"
         case .claude: return "Claude"
         case .gpt: return "GPT"
@@ -56,6 +59,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
 
     var subtitle: String {
         switch self {
+        case .flower: return "Your on-device assistant and custom model"
         case .group: return "All models debate & synthesize together"
         case .claude: return "Anthropic reasoning & deep research"
         case .gpt: return "OpenAI analysis, coding & tutoring"
@@ -65,6 +69,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
 
     var iconName: String? {
         switch self {
+        case .flower: return nil
         case .group: return nil
         case .claude: return "FlowbarClaude"
         case .gpt: return "FlowbarChatGPT"
@@ -74,6 +79,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
 
     var sfSymbol: String {
         switch self {
+        case .flower: return "sparkle"
         case .group: return "point.3.connected.trianglepath.dotted"
         case .claude: return "sparkles"
         case .gpt: return "brain.head.profile"
@@ -83,6 +89,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
 
     var accentColor: Color {
         switch self {
+        case .flower: return Color(red: 0.37, green: 0.35, blue: 0.98)
         case .group: return Color(red: 0.48, green: 0.65, blue: 1.0)
         case .claude: return Color(red: 0.88, green: 0.49, blue: 0.30)
         case .gpt: return Color(red: 0.16, green: 0.72, blue: 0.56)
@@ -95,7 +102,9 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
     case map
     case chat
     case server
+    case privateChat
     case tutors
+    case whiteboard
     case apps
     case keys
 
@@ -104,9 +113,11 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .map: return "Map"
-        case .chat: return "AI"
-        case .server: return "Server"
+        case .chat: return "Chat"
+        case .server: return "Archive"
+        case .privateChat: return "Private"
         case .tutors: return "Tutors"
+        case .whiteboard: return "Board"
         case .apps: return "Apps"
         case .keys: return "API"
         }
@@ -117,7 +128,9 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         case .map: return "hexagon.fill"
         case .chat: return "bubble.left.and.bubble.right.fill"
         case .server: return "number.square.fill"
+        case .privateChat: return "lock.fill"
         case .tutors: return "graduationcap.fill"
+        case .whiteboard: return "rectangle.on.rectangle.angled"
         case .apps: return "square.grid.2x2.fill"
         case .keys: return "key.fill"
         }
@@ -138,6 +151,15 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
     }
 
     static let builtIn: [FlowbarTutorAgent] = [
+        FlowbarTutorAgent(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111100")!,
+            name: "Flower Chatbot",
+            role: "Your personal assistant",
+            systemPrompt: "You are Flower, a thoughtful personal assistant. Help the user understand, plan, and create. Give clear, concise answers. Ask a focused follow-up when needed and state uncertainty honestly.",
+            sfSymbol: "sparkle",
+            defaultProvider: .flower,
+            accentHex: "#635BFF"
+        ),
         FlowbarTutorAgent(
             id: UUID(uuidString: "11111111-1111-1111-1111-111111111101")!,
             name: "Research Analyst",
@@ -383,6 +405,27 @@ final class FlowbarSettings: ObservableObject {
     @Published var groupDebateSynthesis: Bool {
         didSet { d.set(groupDebateSynthesis, forKey: Key.debateRounds) }
     }
+    @Published var hapticsEnabled: Bool {
+        didSet { d.set(hapticsEnabled, forKey: "flower.haptics") }
+    }
+    @Published var flowerModelRoot: String {
+        didSet { d.set(flowerModelRoot, forKey: "flower.modelRoot") }
+    }
+    @Published var localEngine: String {
+        didSet { d.set(localEngine, forKey: "flower.localEngine") }
+    }
+    @Published var localEndpoint: String {
+        didSet { d.set(localEndpoint, forKey: "flower.localEndpoint") }
+    }
+    @Published var localModelName: String {
+        didSet { d.set(localModelName, forKey: "flower.localModelName") }
+    }
+    @Published var customInstructions: String {
+        didSet { d.set(customInstructions, forKey: "flower.customInstructions") }
+    }
+    @Published var customKnowledge: String {
+        didSet { d.set(customKnowledge, forKey: "flower.customKnowledge") }
+    }
     @Published var customTutors: [FlowbarTutorAgent] {
         didSet { saveCustomTutors() }
     }
@@ -393,6 +436,7 @@ final class FlowbarSettings: ObservableObject {
 
     func hasKey(for provider: FlowbarAIProvider) -> Bool {
         switch provider {
+        case .flower: return FlowerLocalModel.isConfigured(settings: self)
         case .claude: return !claudeAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .gpt: return !openAIAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .gemini: return !geminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -405,6 +449,14 @@ final class FlowbarSettings: ObservableObject {
     }
 
     private init() {
+        self.hapticsEnabled = d.object(forKey: "flower.haptics") == nil ? true : d.bool(forKey: "flower.haptics")
+        let modelRoot = d.string(forKey: "flower.modelRoot") ?? FlowerModelRunner.defaultRoot
+        self.flowerModelRoot = modelRoot
+        self.localEngine = d.string(forKey: "flower.localEngine") ?? (FlowerModelRunner.isReady(root: modelRoot) ? "Flower model" : "Apple Intelligence")
+        self.localEndpoint = d.string(forKey: "flower.localEndpoint") ?? "http://127.0.0.1:11434/v1/chat/completions"
+        self.localModelName = d.string(forKey: "flower.localModelName") ?? ""
+        self.customInstructions = d.string(forKey: "flower.customInstructions") ?? ""
+        self.customKnowledge = d.string(forKey: "flower.customKnowledge") ?? ""
         self.dockEdge = FlowbarDockEdge(rawValue: d.string(forKey: Key.edge) ?? "right") ?? .right
         self.edgeHoverEnabled = d.object(forKey: Key.edgeHoverEnabled) == nil ? true : d.bool(forKey: Key.edgeHoverEnabled)
         self.hotkeyEnabled = d.object(forKey: Key.hotkeyEnabled) == nil ? true : d.bool(forKey: Key.hotkeyEnabled)

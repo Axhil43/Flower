@@ -50,6 +50,12 @@ struct FlowbarAIChatView: View {
 
             // Active Tutor / Agent Bar + Group Debate toggle
             HStack(spacing: 6) {
+                if CommandLine.arguments.contains("--flower-preview") {
+                    Label(ai.activeTutor.name, systemImage: "sparkle")
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background(Color.white.opacity(0.08), in: Capsule())
+                } else {
                 Menu {
                     ForEach(settings.allTutors) { tutor in
                         Button {
@@ -74,6 +80,7 @@ struct FlowbarAIChatView: View {
                     .background(Color.white.opacity(0.07), in: Capsule())
                 }
                 .menuStyle(.borderlessButton)
+                }
 
                 if ai.activeProvider == .group {
                     Toggle(isOn: $settings.groupDebateSynthesis) {
@@ -99,31 +106,35 @@ struct FlowbarAIChatView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
 
+            // ImageRenderer cannot materialize a scrolling viewport offscreen.
+            if CommandLine.arguments.contains("--flower-preview") {
+                flowerWelcome
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                Spacer(minLength: 0)
+            } else {
             // Message Feed
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         if currentMessages.isEmpty {
-                            VStack(spacing: 8) {
-                                Image(systemName: ai.activeProvider.sfSymbol)
-                                    .font(.system(size: 28))
-                                    .foregroundStyle(ai.activeProvider.accentColor.opacity(0.8))
-                                Text(ai.activeProvider.displayName)
-                                    .font(.system(size: 14, weight: .bold))
-                                Text(ai.activeProvider.subtitle)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-                                if !settings.hasKey(for: ai.activeProvider) {
-                                    Button("Add API Key") {
-                                        dock.selectedTab = .keys
+                            if ai.activeProvider == .flower {
+                                flowerWelcome
+                            } else {
+                                VStack(spacing: 8) {
+                                    Image(systemName: ai.activeProvider.sfSymbol)
+                                        .font(.system(size: 28))
+                                        .foregroundStyle(ai.activeProvider.accentColor.opacity(0.8))
+                                    Text(ai.activeProvider.displayName).font(.system(size: 14, weight: .bold))
+                                    Text(ai.activeProvider.subtitle).font(.system(size: 11))
+                                        .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                                    if !settings.hasKey(for: ai.activeProvider) {
+                                        Button("Add API Key") { dock.selectedTab = .keys }
+                                            .buttonStyle(.borderedProminent).controlSize(.small)
                                     }
-                                    .buttonStyle(.borderedProminent)
-                                    .controlSize(.small)
                                 }
+                                .frame(maxWidth: .infinity).padding(.top, 54)
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 54)
                         }
 
                         ForEach(currentMessages) { msg in
@@ -153,6 +164,7 @@ struct FlowbarAIChatView: View {
                 }
             }
 
+            }
             // Attached Screenshot Preview
             if let img = ai.pendingAttachmentPreview {
                 HStack(spacing: 8) {
@@ -191,6 +203,14 @@ struct FlowbarAIChatView: View {
                 .buttonStyle(.plain)
                 .help("Annotate screen & attach")
 
+                if CommandLine.arguments.contains("--flower-preview") {
+                    Text("Ask Flower Chatbot…")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10).padding(.vertical, 9)
+                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                } else {
                 TextField("Ask \(ai.activeProvider.displayName)...", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
@@ -199,6 +219,7 @@ struct FlowbarAIChatView: View {
                     .padding(.vertical, 7)
                     .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                     .onSubmit { submit() }
+                }
 
                 Button {
                     submit()
@@ -213,6 +234,72 @@ struct FlowbarAIChatView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
         }
+    }
+
+    private var flowerWelcome: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(red: 0.16, green: 0.18, blue: 0.38),
+                                                   Color(red: 0.11, green: 0.13, blue: 0.25)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                Circle()
+                    .fill(Color(red: 0.42, green: 0.35, blue: 1).opacity(0.25))
+                    .frame(width: 110, height: 110).blur(radius: 24)
+                    .offset(x: 75, y: -20)
+                VStack(alignment: .leading, spacing: 10) {
+                    FlowerAvatar(size: 47)
+                        .shadow(color: .indigo.opacity(0.55), radius: 12)
+                    Text("What are we learning?")
+                        .font(.system(size: 23, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("Explore a topic, explain your screen, or work through a problem with Flower.")
+                        .font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.73))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color(red: 0.38, green: 0.40, blue: 0.85).opacity(0.55), lineWidth: 1))
+
+            Text("START A CONVERSATION")
+                .font(.system(size: 9, weight: .heavy)).tracking(1.4)
+                .foregroundStyle(.secondary)
+            ForEach(FlowerSuggestion.examples) { suggestion in
+                Button {
+                    if let tutor = settings.allTutors.first(where: { $0.name == suggestion.tutor }) {
+                        ai.activeTutor = tutor
+                    }
+                    draft = suggestion.prompt
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: suggestion.symbol)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color(red: 0.61, green: 0.66, blue: 1))
+                            .frame(width: 31, height: 31)
+                            .background(Color.indigo.opacity(0.24), in: RoundedRectangle(cornerRadius: 9))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(suggestion.title).font(.system(size: 12, weight: .semibold))
+                            Text(suggestion.subtitle).font(.system(size: 10)).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 3)
+                        Image(systemName: "arrow.up.left").font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(10)
+                    .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
+                    .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+            Button {
+                dock.selectedTab = .keys
+            } label: {
+                Label("Personalize Flower", systemImage: "slider.horizontal.3")
+                    .font(.system(size: 10, weight: .semibold))
+            }.buttonStyle(.plain).foregroundStyle(Color(red: 0.64, green: 0.70, blue: 1))
+        }
+        .padding(.top, 5)
     }
 
     private func messageBubble(_ msg: FlowbarChatMessage) -> some View {

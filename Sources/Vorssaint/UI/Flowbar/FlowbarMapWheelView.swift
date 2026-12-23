@@ -154,20 +154,18 @@ struct FlowbarMapWheelView: View {
                     }
                     .frame(width: 300, height: 300)
 
-                    // Center Hub: R&D Group Chat
+                    // Center Hub: Flower Chatbot
                     Button {
-                        ai.activeProvider = .group
+                        ai.activeProvider = .flower
                         dock.selectedTab = .chat
                     } label: {
-                        let isHot = hoveredID == "group"
+                        let isHot = hoveredID == "flower"
                         VStack(spacing: 4) {
-                            Image(systemName: "point.3.connected.trianglepath.dotted")
-                                .font(.system(size: 22, weight: .bold))
-                                .foregroundStyle(.white)
-                            Text("R&D HUB")
+                            FlowerAvatar(size: 34)
+                            Text("FLOWER")
                                 .font(.system(size: 10.5, weight: .heavy))
                                 .foregroundStyle(.white)
-                            Text("All Models")
+                            Text("Chatbot")
                                 .font(.system(size: 8.5, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.82))
                         }
@@ -187,7 +185,7 @@ struct FlowbarMapWheelView: View {
                     .buttonStyle(.plain)
                     .onHover { over in
                         withAnimation(.spring(response: 0.22, dampingFraction: 0.72)) {
-                            hoveredID = over ? "group" : nil
+                            hoveredID = over ? "flower" : nil
                         }
                     }
 
@@ -292,6 +290,9 @@ struct FlowbarMapWheelView: View {
 
     private var previewCard: some View {
         let info: (title: String, detail: String, color: Color) = {
+            if hoveredID == "flower" {
+                return ("Flower Chatbot", "Open your personal assistant and local model.", FlowbarAIProvider.flower.accentColor)
+            }
             if hoveredID == "group" {
                 return ("R&D Group Chat", "Send one prompt to Claude, GPT, and Gemini in parallel — plus optional synthesis round.", FlowbarAIProvider.group.accentColor)
             }

@@ -212,6 +212,8 @@ private struct FlowbarAnnotatorOverlayView: View {
 
                 Divider().frame(height: 20).overlay(Color.white.opacity(0.25))
 
+                Button("Flower") { export(to: "flower") }
+                    .buttonStyle(.borderedProminent)
                 Button("Ask R&D") { export(to: "group") }
                     .buttonStyle(.borderedProminent)
                 Button("Claude") { export(to: "claude") }

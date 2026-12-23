@@ -10,6 +10,40 @@ struct FlowbarSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                sectionCard(title: "FLOWER CHATBOT", icon: "sparkle", color: .purple) {
+                    Picker("Engine", selection: $settings.localEngine) {
+                        Text("Flower model").tag("Flower model")
+                        Text("Apple Intelligence").tag("Apple Intelligence")
+                        Text("Local model").tag("Local model")
+                    }
+                    .pickerStyle(.menu)
+                    if settings.localEngine == "Flower model" {
+                        TextField("FlowerModel directory", text: $settings.flowerModelRoot)
+                        Text(FlowerModelRunner.isReady(root: settings.flowerModelRoot) ? "Local Flower adapter is ready." : "Run the local setup in FlowerModel/README.md first.")
+                            .font(.system(size: 10)).foregroundStyle(.secondary)
+                    } else if settings.localEngine == "Local model" {
+                        TextField("Local chat-completions URL", text: $settings.localEndpoint)
+                        TextField("Model name", text: $settings.localModelName)
+                        Text("Connect a model server running on this Mac, such as Ollama.")
+                            .font(.system(size: 10)).foregroundStyle(.secondary)
+                    } else {
+                        Text("Apple Intelligence requires a supported Mac and macOS 26 or later.")
+                            .font(.system(size: 10)).foregroundStyle(.secondary)
+                    }
+                    Text("Personal instructions").font(.system(size: 11, weight: .semibold))
+                    TextEditor(text: $settings.customInstructions)
+                        .frame(height: 58)
+                        .scrollContentBackground(.hidden)
+                        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                    Text("Reference material").font(.system(size: 11, weight: .semibold))
+                    TextEditor(text: $settings.customKnowledge)
+                        .frame(height: 78)
+                        .scrollContentBackground(.hidden)
+                        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                    Text("These settings provide context to the model. Model training happens separately.")
+                        .font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+
                 sectionCard(title: "AI MODEL API KEYS", icon: "key.fill", color: .orange) {
                     apiField(label: "Anthropic Claude", placeholder: "sk-ant-...", text: $settings.claudeAPIKey, model: $settings.claudeModel)
                     apiField(label: "OpenAI GPT", placeholder: "sk-...", text: $settings.openAIAPIKey, model: $settings.openAIModel)
@@ -36,7 +70,9 @@ struct FlowbarSettingsView: View {
 
                     Toggle("Stage Manager-style edge hover pop-out", isOn: $settings.edgeHoverEnabled)
                         .font(.system(size: 11))
-                    Toggle("Keyboard shortcuts (⌥⌘S toggle · ⌥⌘A annotate)", isOn: $settings.hotkeyEnabled)
+                    Toggle("Keyboard shortcuts (⌃⌥S dock · ⌥⌘A annotate · ⌃⌥F mini)", isOn: $settings.hotkeyEnabled)
+                        .font(.system(size: 11))
+                    Toggle("Haptic feedback", isOn: $settings.hapticsEnabled)
                         .font(.system(size: 11))
                     Toggle("Pin Side Hub open", isOn: $settings.isPinned)
                         .font(.system(size: 11))
