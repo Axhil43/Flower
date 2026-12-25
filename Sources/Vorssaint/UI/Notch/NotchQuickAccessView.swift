@@ -140,8 +140,10 @@ struct NotchQuickAccessView: View {
         return Button {
             service.activateQuickAction(action)
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
+            Group {
+                if action == .boulder { FlowerBotFace(size: 28) }
+                else { Image(systemName: symbol).font(.system(size: 17, weight: .medium)) }
+            }
                 .frame(width: NotchQuickAccessLayout.diameter, height: NotchQuickAccessLayout.diameter)
                 // In glass the drop beneath carries the island's shade, which
                 // the window server does not count as the window's own pixels:
@@ -267,6 +269,7 @@ extension NotchQuickAction {
         case .explore: return "square.grid.2x2"
         case .settings: return "gearshape"
         case .pin: return "pin"
+        case .boulder: return "snowflake"
         case .module(let module): return module.symbol
         case .control(let item): return item.symbol
         }
@@ -277,6 +280,7 @@ extension NotchQuickAction {
         case .explore: return FeatureStrings.notch(l10n.language).sectionsTitle
         case .settings: return l10n.s.menuSettings
         case .pin: return FeatureStrings.notch(l10n.language).pin
+        case .boulder: return "Boulder AI"
         case .module(let module): return module.title(l10n.language)
         case .control(let item): return item.title(l10n)
         }

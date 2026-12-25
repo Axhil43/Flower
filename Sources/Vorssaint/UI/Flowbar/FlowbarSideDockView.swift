@@ -8,6 +8,7 @@ struct FlowbarSideDockView: View {
     @ObservedObject private var settings = FlowbarSettings.shared
     @ObservedObject private var brightness = BrightnessService.shared
     @ObservedObject private var recorder = ScreenRecorderService.shared
+    @ObservedObject private var wake = BoulderWake.shared
     @State private var showingMoreDisplay = false
 
     private var isTop: Bool { dock.activeEdge == .top }
@@ -65,6 +66,12 @@ struct FlowbarSideDockView: View {
 
     private var header: some View {
         HStack(spacing: 4) {
+            if isTop, NotchSupport.isEnabled() {
+                FlowerIconButton(symbol: "chevron.left", help: "Back to sound, apps, timer and the rest of the notch") {
+                    dock.hide()
+                    NotchService.shared.open()
+                }
+            }
             FlowerBotFace(size: 34)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Boulder")
@@ -86,6 +93,10 @@ struct FlowbarSideDockView: View {
 
     @ViewBuilder
     private var tools: some View {
+        FlowerIconButton(symbol: wake.isOn ? "ear.fill" : "ear", help: wake.isOn ? "“Hey Boulder” is on" : "Listen for “Hey Boulder”",
+                         active: wake.isOn) {
+            wake.isOn.toggle()
+        }
         FlowerIconButton(symbol: "snowflake", help: settings.snowEnabled ? "Stop the snow" : "Let it snow",
                          active: settings.snowEnabled) {
             dock.run(.snow)
@@ -106,12 +117,6 @@ struct FlowbarSideDockView: View {
             help: isTop ? "Move to the side" : "Move to the notch"
         ) {
             dock.run(.move(isTop ? .right : .top))
-        }
-        if isTop, NotchSupport.isEnabled() {
-            FlowerIconButton(symbol: "ellipsis.rectangle", help: "Music, timers and the other notch tools") {
-                dock.hide()
-                NotchService.shared.open()
-            }
         }
         FlowerIconButton(symbol: "gearshape", help: "Settings", active: dock.selectedTab == .keys) {
             dock.selectedTab = .keys

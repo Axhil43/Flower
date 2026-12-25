@@ -12,7 +12,7 @@ final class BoulderMeter: ObservableObject {
     private init() {}
 
     /// Called on the audio thread.
-    fileprivate static func read(_ buffer: AVAudioPCMBuffer) {
+    static func read(_ buffer: AVAudioPCMBuffer) {
         guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
         let count = Int(buffer.frameLength)
         var sum: Float = 0
@@ -46,6 +46,7 @@ final class FlowbarVoice: ObservableObject {
             return
         }
         problem = nil
+        BoulderWake.shared.rest()
         session += 1
         let current = session
         AVCaptureDevice.requestAccess(for: .audio) { microphone in

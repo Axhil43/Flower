@@ -1994,7 +1994,8 @@ final class NotchService: ObservableObject {
     private func revealHighlightedSection() {
         guard let target = highlightedSection, let index = filteredSections.firstIndex(of: target) else { return }
         let limits = sectionRowLimits
-        let row = NotchSectionPaging.revealing(row: index / max(1, geometry.sectionColumns), first: sectionRow,
+        // Boulder's own tile comes first.
+        let row = NotchSectionPaging.revealing(row: (index + FlowbarNotchTile.leading(sectionQuery).count) / max(1, geometry.sectionColumns), first: sectionRow,
                                                rows: limits.rows, visible: limits.visible)
         if row != sectionRow { sectionRow = row }
     }
@@ -2096,6 +2097,9 @@ final class NotchService: ObservableObject {
         case .explore: toggleSections()
         case .settings: openSettings()
         case .pin: pinned.toggle()
+        case .boulder:
+            collapse()
+            FlowbarSideDockController.shared.show(tab: .chat)
         case .module(let module): select(module)
         case .control(let item):
             switch item {

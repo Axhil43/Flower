@@ -10,6 +10,7 @@ struct FlowbarSettingsView: View {
     @ObservedObject private var ai = FlowbarAIService.shared
     @ObservedObject private var local = FlowerLocalAI.shared
     @ObservedObject private var training = FlowbarTraining.shared
+    @ObservedObject private var wake = BoulderWake.shared
     @ObservedObject private var guide = BoulderGuide.shared
     @ObservedObject private var speech = BoulderSpeech.shared
     @ObservedObject private var island = BoulderIsland.shared
@@ -66,6 +67,7 @@ struct FlowbarSettingsView: View {
                 }
 
                 section("Talk and draw") {
+                    heyBoulder
                     HStack {
                         label("Hold to talk")
                         Spacer()
@@ -186,6 +188,12 @@ struct FlowbarSettingsView: View {
             canRecordScreen = CGPreflightScreenCaptureAccess()
             hasAccessibility = AXIsProcessTrusted()
         }
+    }
+
+    @ViewBuilder
+    private var heyBoulder: some View {
+        Toggle("Listen for “Hey Boulder”", isOn: $wake.isOn)
+        caption(wake.problem ?? "Say “Hey Boulder, close this tab”. The microphone stays on, so your Mac shows its orange dot. Speech is recognized on your Mac.")
     }
 
     @ViewBuilder

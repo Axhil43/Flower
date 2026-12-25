@@ -170,7 +170,22 @@ final class BoulderGuide: ObservableObject {
         send(question, hasInk: false)
     }
 
+    private static func isCommand(_ text: String) -> Bool {
+        var words = text.lowercased().split(whereSeparator: { !$0.isLetter && $0 != "'" }).map(String.init)
+        let filler: Set<String> = ["please", "can", "could", "you", "would", "just", "now", "boulder", "hey", "okay", "ok", "and", "then", "i", "want", "to"]
+        while let first = words.first, filler.contains(first) { words.removeFirst() }
+        let verbs: Set<String> = ["open", "close", "go", "click", "press", "type", "scroll", "play", "pause", "switch", "quit", "launch", "reopen", "log", "sign"]
+        guard words.count > 1, verbs.contains(words[0]) else { return false }
+        // "Go over this" and "type of cell" are questions.
+        return !["over", "through", "into", "deeper", "of"].contains(words[1])
+    }
+
     private func send(_ question: String, hasInk: Bool) {
+        if !hasInk, Self.isCommand(question) {
+            close()
+            BoulderHands.shared.start(question, spoken: true)
+            return
+        }
         let current = round
         Task { @MainActor in
             let tutor = FlowbarTutorEngine.shared

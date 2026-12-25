@@ -38,6 +38,7 @@ final class BoulderHands: ObservableObject {
         guard BoulderPlugins.shared.isOn(.control) else {
             return tell("That is switched off", "Turn on “Use my Mac” under Apps, Plugins.", isGood: false)
         }
+        if quick(goal) { return }
         guard AXIsProcessTrusted() else {
             _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
             return tell("Turn on Accessibility", "Boulder needs it to click and type. Switch Boulder on in the window that opened, then ask again.", isGood: false)
@@ -63,6 +64,49 @@ final class BoulderHands: ObservableObject {
             let outcome = await work(goal)
             finish(outcome, spoken: spoken)
         }
+    }
+
+    private static let browsers = [
+        "com.google.chrome", "com.apple.safari", "company.thebrowser", "com.brave.browser", "com.microsoft.edgemac",
+        "org.mozilla.firefox", "com.operasoftware", "com.vivaldi", "ai.perplexity.comet", "com.openai.atlas"
+    ]
+
+    /// The most common requests need no AI, so they work at once.
+    private func quick(_ goal: String) -> Bool {
+        var words = goal.lowercased().filter { $0.isLetter || $0.isNumber || $0 == " " }
+        for start in ["hey boulder ", "please ", "can you ", "could you ", "please "] where words.hasPrefix(start) {
+            words = String(words.dropFirst(start.count))
+        }
+        if words.hasSuffix(" please") { words = String(words.dropLast(7)) }
+        words = words.split(separator: " ").joined(separator: " ")
+
+        let front = (NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "").lowercased()
+        if AXIsProcessTrusted(), Self.browsers.contains(where: { front.hasPrefix($0) }) {
+            let keys: String?
+            switch words {
+            case "close tab", "close the tab", "close this tab", "close my tab", "close the current tab", "close that tab": keys = "cmd+w"
+            case "new tab", "open tab", "open a tab", "open new tab", "open a new tab": keys = "cmd+t"
+            case "next tab", "go to the next tab", "switch tab", "switch tabs": keys = "ctrl+tab"
+            case "previous tab", "last tab", "go to the previous tab", "go back a tab": keys = "ctrl+shift+tab"
+            case "reopen tab", "reopen the tab", "reopen that tab", "open the tab again": keys = "cmd+shift+t"
+            default: keys = nil
+            }
+            if let keys, let (code, flags) = Self.shortcut(keys) {
+                press(key: code, flags: flags)
+                FlowerHaptics.step()
+                return true
+            }
+        }
+        for start in ["open up ", "open ", "go to ", "launch "] where words.hasPrefix(start) {
+            let name = words.dropFirst(start.count).replacingOccurrences(of: " ", with: "")
+            guard let app = FlowbarQuickApp.catalog.first(where: {
+                $0.name.lowercased().replacingOccurrences(of: " ", with: "") == name
+            }) else { break }
+            app.open()
+            FlowerHaptics.step()
+            return true
+        }
+        return false
     }
 
     func stop() {

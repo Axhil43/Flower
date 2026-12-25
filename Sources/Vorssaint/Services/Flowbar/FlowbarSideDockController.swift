@@ -153,18 +153,30 @@ final class FlowbarSideDockController: ObservableObject {
         FlowbarMiniBot.shared.sync()
         BoulderIsland.shared.start()
         BoulderGuide.shared.start()
+        BoulderWake.shared.start()
         FlowbarServerHost.shared.startIfEnabled()
         introduce()
     }
 
-    /// Once, after Boulder moved into the notch.
+    /// Once: the notch gets its own tools back, with Boulder AI as one of them.
     private func introduce() {
-        let key = "boulder.introducedNotch"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            BoulderBuddy.shared.notify("I live up here now", "Click me to open. Hold Control and talk to ask about your screen.") {
-                self?.show(tab: .chat)
+        let key = "boulder.mergedNotch"
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: key) else { return }
+        defaults.set(true, forKey: key)
+        for name in [DefaultsKey.notchEnabled, DefaultsKey.notchTimerEnabled, DefaultsKey.notchHapticFeedback] {
+            defaults.set(true, forKey: name)
+        }
+        var layout = NotchQuickAccessConfiguration.stored()
+        if !layout.actions.contains(.boulder), let side = [NotchQuickAccessSide.left, .right, .bottom].first(where: { layout.hasRoom(on: $0) }) {
+            layout.buttons.insert(NotchQuickButton(action: .boulder, side: side), at: 0)
+            defaults.set(layout.encoded, forKey: DefaultsKey.notchQuickAccessLayout)
+        }
+        NotchService.shared.syncWithPreferences()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            BoulderBuddy.shared.notify("Want to call me with “Hey Boulder”?", "Click here to turn it on. The microphone then stays on, and your Mac does the listening.",
+                                       banner: true) {
+                BoulderWake.shared.isOn = true
             }
             if !AXIsProcessTrusted() {
                 _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
@@ -229,6 +241,7 @@ final class FlowbarSideDockController: ObservableObject {
         if takeFocus { panel.makeKey() }
         FlowbarMiniBot.shared.setHidden(false)
         BoulderIsland.shared.setHidden(false)
+        BoulderWake.shared.setSuspended(false)
         FlowerSnow.shared.setRunning(true)
         FlowbarAIService.shared.warmUp()
         FlowbarDCServerStore.shared.panelDidShow()
@@ -360,6 +373,7 @@ final class FlowbarSideDockController: ObservableObject {
         BoulderBoard.shared.close()
         BoulderSpeech.shared.stop()
         BoulderIsland.shared.setHidden(true)
+        BoulderWake.shared.setSuspended(true)
         FlowbarMiniBot.shared.closePopup()
         FlowbarMiniBot.shared.setHidden(true)
         FlowerSnow.shared.setRunning(false)

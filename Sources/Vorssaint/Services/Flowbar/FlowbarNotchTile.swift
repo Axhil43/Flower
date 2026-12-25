@@ -68,6 +68,10 @@ struct FlowbarNotchTile: Identifiable, Equatable {
         return all.filter { $0.title.localizedCaseInsensitiveContains(query) }
     }
 
+    /// Boulder AI, ahead of the notch's own sections. The rest follow them.
+    static func leading(_ query: String) -> [FlowbarNotchTile] { matching(query).filter { $0.id == "chat" } }
+    static func trailing(_ query: String) -> [FlowbarNotchTile] { matching(query).filter { $0.id != "chat" } }
+
     func open() {
         FlowerHaptics.tap()
         let dock = FlowbarSideDockController.shared

@@ -14,7 +14,7 @@ Needs macOS 14 or later on Apple silicon.
 
 It builds, installs and opens the app. To update later, run `git pull && ./run.sh`.
 
-Click the notch, or press Control + Option + S. See the [guide](docs/FLOWER.md), the [message server](docs/FLOWER.md#team-server) and [training your own tutor](docs/TRAINING.md).
+Click the notch and then the Boulder face, or press Control + Option + S. See the [guide](docs/FLOWER.md), the [message server](docs/FLOWER.md#team-server) and [training your own tutor](docs/TRAINING.md).
 
 ## Credits
 

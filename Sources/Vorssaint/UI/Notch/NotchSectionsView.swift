@@ -15,10 +15,12 @@ struct NotchSectionsView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
-    /// The island's own sections, then Boulder's tiles.
+    /// Boulder AI, the island's own sections, then Boulder's other tiles.
     private var sections: [NotchGalleryTile] {
-        service.filteredSections.map(NotchGalleryTile.module)
-            + FlowbarNotchTile.matching(service.sectionQuery).map(NotchGalleryTile.flower)
+        let own: [NotchGalleryTile] = service.filteredSections.map(NotchGalleryTile.module)
+        let first: [NotchGalleryTile] = FlowbarNotchTile.leading(service.sectionQuery).map(NotchGalleryTile.flower)
+        let last: [NotchGalleryTile] = FlowbarNotchTile.trailing(service.sectionQuery).map(NotchGalleryTile.flower)
+        return first + own + last
     }
     private static let pitch = NotchLayout.sectionTileHeight + NotchLayout.sectionSpacing
 
@@ -166,6 +168,8 @@ struct NotchSectionsView: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: 26, height: 26)
+                } else if extra.id == "chat" {
+                    FlowerBotFace(size: 34).frame(width: 26, height: 26)
                 } else {
                     Image(systemName: extra.symbol)
                         .font(.system(size: 22, weight: .medium))

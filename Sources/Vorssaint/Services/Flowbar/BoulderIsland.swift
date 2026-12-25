@@ -61,6 +61,7 @@ final class BoulderIsland: ObservableObject {
             BoulderHands.shared.objectWillChange.eraseToAnyPublisher(),
             BoulderSpeech.shared.objectWillChange.eraseToAnyPublisher(),
             BoulderTalk.shared.objectWillChange.eraseToAnyPublisher(),
+            BoulderWake.shared.objectWillChange.eraseToAnyPublisher(),
             BoulderBuddy.shared.objectWillChange.eraseToAnyPublisher(),
             BoulderCode.shared.objectWillChange.eraseToAnyPublisher(),
             FlowbarAIService.shared.objectWillChange.eraseToAnyPublisher(),
@@ -105,6 +106,7 @@ final class BoulderIsland: ObservableObject {
         if hands.isWorking { return .working(hands.status) }
         if guide.phase == .listening { return .listening(guide.heard) }
         if guide.phase == .thinking { return .thinking("Looking at it…") }
+        if BoulderWake.shared.isAwake { return .listening(BoulderWake.shared.command) }
         if talk.phase == .listening { return .listening(talk.heard) }
         if let notice = BoulderBuddy.shared.notice { return .notice(notice.title, notice.text, notice.isGood) }
         if talk.phase == .speaking || BoulderSpeech.shared.isSpeaking { return .speaking }
@@ -127,9 +129,16 @@ final class BoulderIsland: ObservableObject {
         }
         let dock = FlowbarSideDockController.shared
         let old = NotchService.shared
-        // The older notch keeps the place while it shows music, a timer and so on.
-        let isTaken = next == .idle && NotchSupport.isEnabled()
-            && (old.expanded || old.peeking || old.notice != nil || old.captureControls != nil || old.compactActivity != nil)
+        // The notch itself belongs to sound, apps, timers and so on. Boulder
+        // shows there only while it has something to show, and never covers
+        // an open page for less than a notice.
+        var isMinor = false
+        switch next {
+        case .idle, .thinking, .speaking: isMinor = true
+        case .working: isMinor = !BoulderHands.shared.isWorking
+        case .listening, .question, .notice: break
+        }
+        let isTaken = NotchSupport.isEnabled() && (next == .idle || (isMinor && (old.expanded || old.captureControls != nil)))
         // A question while it works must always be seen.
         let isNeeded = BoulderHands.shared.isWorking
         let isCovered = dock.isVisible && dock.activeEdge == .top

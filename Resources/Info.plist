@@ -73,9 +73,9 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Boulder uses Bluetooth only to read the battery level of connected peripherals. Nothing leaves your Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Boulder uses your microphone only when you turn it on for an audio-only or screen recording. You choose whether to share the recording. Creating a temporary link uploads the video with the audio you keep. It also listens while you speak a message to Boulder, after you press the microphone button.</string>
+	<string>Boulder uses your microphone only when you turn it on for an audio-only or screen recording. You choose whether to share the recording. Creating a temporary link uploads the video with the audio you keep. It also listens while you speak a message to Boulder, after you press the microphone button or hold its key, and for “Hey Boulder” if you turn that on.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Boulder turns what you say into text when you press the microphone button in Boulder. If your language cannot be recognized on this Mac, Apple receives the audio.</string>
+	<string>Boulder turns what you say into text when you press the microphone button or hold its key. “Hey Boulder” is always recognized on this Mac. For the rest, if your language cannot be recognized on this Mac, Apple receives the audio.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

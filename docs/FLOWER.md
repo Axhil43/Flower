@@ -6,9 +6,18 @@
 
 ## The notch
 
-Boulder sits around the notch, or at the same place on a display without one. Click it to open everything. It widens while it listens, thinks, talks or works, and knocks when something is done. Click a notice to go to it.
+Click the notch for sound, each app's volume, music, timer, calendar, files, screenshots and more. **Boulder AI** is the little face beside it, and the first tile in the sections grid. It opens Boulder's panel; the arrow at its top left goes back.
 
-The button beside the gear moves the panel to the side and back; so do `/top`, `/left` and `/right`. If the older notch features are on, they show when they have something, such as music, and a button in the panel opens them.
+The notch widens while Boulder listens, talks or works, and knocks when something is done. Click a notice to go to it. A button in the panel moves it to the side and back; so do `/top`, `/left` and `/right`.
+
+## Hey Boulder
+
+Off until you turn it on, with the ear button in the panel or in Settings, Talk and draw. Then say "Hey Boulder, close this tab", in one go or after the pop sound.
+
+- The microphone stays on while it is switched on. Speech is recognized on your Mac; a request is handled only after the name.
+- It rests while Boulder talks or works, while the screen is locked and after the panic key.
+- Opening and closing tabs, and opening the apps and sites in the Apps tab, work without an AI. Everything else needs one that can see.
+- Loud music makes it hard to hear you. Holding Control always works.
 
 ## Hold to talk
 

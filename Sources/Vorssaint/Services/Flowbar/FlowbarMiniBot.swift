@@ -191,6 +191,7 @@ private final class FlowbarMiniBotView: NSView {
             FlowbarTutorEngine.shared.objectWillChange.eraseToAnyPublisher(),
             FlowbarVoice.shared.objectWillChange.eraseToAnyPublisher(),
             BoulderTalk.shared.objectWillChange.eraseToAnyPublisher(),
+            BoulderWake.shared.objectWillChange.eraseToAnyPublisher(),
             BoulderCode.shared.objectWillChange.eraseToAnyPublisher(),
             BoulderHands.shared.objectWillChange.eraseToAnyPublisher(),
             BoulderSpeech.shared.objectWillChange.eraseToAnyPublisher(),
@@ -222,7 +223,7 @@ private final class FlowbarMiniBotView: NSView {
             face.mood = .working
         } else if BoulderTalk.shared.phase == .speaking || BoulderSpeech.shared.isSpeaking {
             face.mood = .speaking
-        } else if FlowbarVoice.shared.isListening {
+        } else if FlowbarVoice.shared.isListening || BoulderWake.shared.isAwake {
             face.mood = .listening
         } else if FlowbarAIService.shared.isBusy || FlowbarTutorEngine.shared.isWorking {
             face.mood = .thinking
