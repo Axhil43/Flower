@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Flowbar 2 / Vorssaint
 
 import AppKit
-import AVFoundation
 import SwiftUI
 
 /// What hangs under the desktop character: its buttons, a draft, the voice
@@ -108,7 +107,7 @@ final class BoulderBuddy: ObservableObject {
 
     private func refresh() {
         let shouldShow = !isHidden && FlowbarMiniBot.shared.isShown && !FlowbarMiniBot.shared.isPopupOpen
-            && (isNear || card != .closed || notice != nil)
+            && (isNear || card != .closed || (notice != nil && !BoulderIsland.shared.ownsNotch))
         guard shouldShow else {
             tray?.orderOut(nil)
             return
@@ -153,7 +152,7 @@ final class BoulderBuddy: ObservableObject {
 
 /// Talking with Boulder: it listens until you pause, answers aloud, and
 /// listens again.
-final class BoulderTalk: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+final class BoulderTalk: ObservableObject {
     static let shared = BoulderTalk()
 
     enum Phase { case off, listening, thinking, speaking }
@@ -163,17 +162,13 @@ final class BoulderTalk: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
     @Published private(set) var said = ""
     @Published private(set) var problem: String?
 
-    private let speaker = AVSpeechSynthesizer()
     private var timer: Timer?
     private var lastHeard = Date()
     private var microphoneRan = false
     private var asking: Task<Void, Never>?
     private var hasAsked = false
 
-    private override init() {
-        super.init()
-        speaker.delegate = self
-    }
+    private init() {}
 
     /// The user's own AI when there is one, otherwise Boulder AI.
     var provider: FlowbarAIProvider { FlowbarSettings.shared.hasKey(for: .custom) ? .custom : .local }
@@ -191,6 +186,7 @@ final class BoulderTalk: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
 
     func stop() {
         guard phase != .off else { return }
+        if phase == .speaking { BoulderSpeech.shared.stop() }
         phase = .off
         timer?.invalidate()
         timer = nil
@@ -199,13 +195,14 @@ final class BoulderTalk: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
         if hasAsked { FlowbarAIService.shared.stop() }
         hasAsked = false
         FlowbarVoice.shared.stop()
-        speaker.stopSpeaking(at: .immediate)
     }
 
     /// Cuts the answer short, or sends what was heard so far.
     func next() {
         switch phase {
-        case .speaking: speaker.stopSpeaking(at: .immediate)
+        case .speaking:
+            BoulderSpeech.shared.stop()
+            listen()
         case .listening: if !heard.isEmpty { ask() }
         case .off: start()
         case .thinking: break
@@ -265,20 +262,16 @@ final class BoulderTalk: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
             }
             said = answer.text
             phase = .speaking
-            // Symbols that only make sense on screen are not read out.
-            let plain = answer.text.replacingOccurrences(of: "\\[([^\\]]*)\\]\\([^)]*\\)", with: "$1", options: .regularExpression)
-                .filter { !"*#`_|>".contains($0) }
-            speaker.speak(AVSpeechUtterance(string: plain))
-        }
-    }
-
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { finishedSpeaking() }
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { finishedSpeaking() }
-
-    private func finishedSpeaking() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.phase == .speaking else { return }
-            self.listen()
+            // Asked for aloud, so it starts without another press, in the user's own words.
+            if answer.actions?.contains(where: { $0.plugin == BoulderPlugin.control.rawValue }) == true {
+                stop()
+                BoulderHands.shared.start(question, spoken: true)
+                return
+            }
+            BoulderSpeech.shared.say(answer.text) { [weak self] in
+                guard let self, self.phase == .speaking else { return }
+                self.listen()
+            }
         }
     }
 }

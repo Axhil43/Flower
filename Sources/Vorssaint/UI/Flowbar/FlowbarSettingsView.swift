@@ -10,6 +10,9 @@ struct FlowbarSettingsView: View {
     @ObservedObject private var ai = FlowbarAIService.shared
     @ObservedObject private var local = FlowerLocalAI.shared
     @ObservedObject private var training = FlowbarTraining.shared
+    @ObservedObject private var guide = BoulderGuide.shared
+    @ObservedObject private var speech = BoulderSpeech.shared
+    @ObservedObject private var island = BoulderIsland.shared
     @State private var canRecordScreen = CGPreflightScreenCaptureAccess()
     @State private var hasAccessibility = AXIsProcessTrusted()
 
@@ -62,9 +65,54 @@ struct FlowbarSettingsView: View {
                         .disabled(training.exportable.isEmpty)
                 }
 
-                section("Side panel") {
+                section("Talk and draw") {
                     HStack {
-                        label("Screen edge")
+                        label("Hold to talk")
+                        Spacer()
+                        Picker("Hold to talk", selection: $guide.key) {
+                            ForEach(BoulderGuide.Key.allCases, id: \.self) { key in Text(key.label).tag(key) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    if !hasAccessibility {
+                        HStack {
+                            caption("Boulder can't hear the key yet. Allow Accessibility.")
+                            Spacer()
+                            Button("Allow…") {
+                                _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                    caption("Hold the key, talk, and draw on the screen if you like. Let go and Boulder explains it, or does it. If Fn opens emoji on your Mac, use Control.")
+                    HStack {
+                        label("Voice")
+                        Spacer()
+                        Picker("Voice", selection: $speech.voiceID) {
+                            ForEach(speech.accentNames, id: \.self) { accent in
+                                Section(accent) {
+                                    ForEach(speech.voices.filter { $0.accent == accent }) { voice in
+                                        Text("\(voice.name), \(accent)").tag(voice.id)
+                                    }
+                                }
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: 220)
+                        Button("Hear it") { speech.say("Hello, I'm Boulder. This is how I sound.") }.controlSize(.small)
+                    }
+                    HStack {
+                        label("Speed")
+                        Slider(value: $speech.speed, in: 0.3...0.65).controlSize(.small)
+                    }
+                    Toggle("Don't speak", isOn: $speech.isMuted)
+                    caption("More natural voices are free in System Settings, Accessibility, Spoken Content, System Voice, Manage Voices.")
+                }
+
+                section("Notch and panel") {
+                    HStack {
+                        label("Boulder opens at")
                         Spacer()
                         Picker("Screen edge", selection: $settings.dockEdge) {
                             ForEach(FlowbarDockEdge.allCases) { edge in
@@ -73,9 +121,10 @@ struct FlowbarSettingsView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
-                        .frame(width: 180)
+                        .frame(width: 250)
                     }
-                    Toggle("Open when the pointer touches the edge", isOn: $settings.edgeHoverEnabled)
+                    Toggle("Show Boulder in the notch", isOn: $island.isEnabled)
+                    Toggle("Open when the pointer touches the side", isOn: $settings.edgeHoverEnabled)
                     Toggle("Close when the pointer leaves", isOn: $settings.autoHide)
                     Toggle("Show the mini bot", isOn: $settings.miniBotEnabled)
                     Toggle("Trackpad haptics", isOn: $settings.hapticsEnabled)
@@ -112,11 +161,11 @@ struct FlowbarSettingsView: View {
                 }
 
                 section("Permissions") {
-                    permission("Screen Recording", "Screenshots and annotation", granted: canRecordScreen) {
+                    permission("Screen Recording", "Explaining, watching and using your Mac", granted: canRecordScreen) {
                         _ = CGRequestScreenCaptureAccess()
                         openPrivacy("Privacy_ScreenCapture")
                     }
-                    permission("Accessibility", "Window and mouse tools", granted: hasAccessibility) {
+                    permission("Accessibility", "Hold to talk, clicking and typing", granted: hasAccessibility) {
                         openPrivacy("Privacy_Accessibility")
                     }
                     caption("macOS requires you to switch these on yourself. Reopen the app after changing Screen Recording.")

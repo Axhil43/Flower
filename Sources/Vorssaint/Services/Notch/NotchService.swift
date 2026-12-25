@@ -1714,6 +1714,8 @@ final class NotchService: ObservableObject {
     }
 
     func hover(_ entered: Bool, afterIslandDrag: Bool = false) {
+        // Boulder sits on the notch then, and its panel has a button for this one.
+        if entered, !expanded, BoulderIsland.shared.ownsNotch { return }
         guard running, !suspended, !hiddenAtRestInFullscreen || watchesHiddenHover else { removeHoverExitMonitors(); return }
         let point = NSEvent.mouseLocation
         let wasInside = inside

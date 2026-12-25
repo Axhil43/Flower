@@ -207,6 +207,7 @@ struct BoulderTrayView: View {
                 Text(voiceTitle).font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Text(talk.provider.displayName).font(.system(size: 11)).foregroundStyle(.secondary)
+                BoulderVoiceMenu()
             }
             if !talk.heard.isEmpty { Text(verbatim: talk.heard).lineLimit(4) }
             if talk.phase == .speaking {
@@ -246,6 +247,12 @@ struct BoulderTrayView: View {
                     Button("Stop") { watch.stop(target) }.controlSize(.small)
                 }
             }
+            Button("Watch the window in front") {
+                buddy.card = .closed
+                Task { await watch.watchFront() }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
             Text("Which window should I watch?").font(.system(size: 13, weight: .semibold))
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {

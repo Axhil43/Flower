@@ -139,6 +139,6 @@ struct FlowbarTeachView: View {
     private func ask() {
         let text = question
         question = ""
-        Task { await tutor.explain(text) }
+        BoulderGuide.shared.ask(text.isEmpty ? "Explain what is on my screen." : text)
     }
 }

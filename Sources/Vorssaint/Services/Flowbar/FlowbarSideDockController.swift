@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Flowbar 2 / Vorssaint
 
 import AppKit
+import ApplicationServices
 import Carbon
 import SwiftUI
 
@@ -50,6 +51,7 @@ enum FlowbarShortcut: UInt32, CaseIterable {
     case lock
     case panic
     case toggleToo
+    case watch
 
     var keyCode: Int {
         switch self {
@@ -62,13 +64,14 @@ enum FlowbarShortcut: UInt32, CaseIterable {
         case .clearDimming: return kVK_ANSI_0
         case .lock: return kVK_ANSI_L
         case .panic: return kVK_ANSI_Grave
+        case .watch: return kVK_ANSI_W
         }
     }
 
     var modifiers: UInt32 {
         switch self {
         case .toggle, .annotate, .panic: return UInt32(optionKey | cmdKey)
-        case .toggleToo: return UInt32(controlKey | optionKey)
+        case .toggleToo, .watch: return UInt32(controlKey | optionKey)
         default: return UInt32(controlKey | optionKey | cmdKey)
         }
     }
@@ -85,12 +88,14 @@ enum FlowbarShortcut: UInt32, CaseIterable {
         case .lock: return "⌃⌥⌘L"
         case .panic: return "⌥⌘`"
         case .toggleToo: return "⌃⌥S"
+        case .watch: return "⌃⌥W"
         }
     }
 
     var title: String {
         switch self {
-        case .toggle, .toggleToo: return "Show or hide the panel"
+        case .toggle, .toggleToo: return "Show or hide Boulder"
+        case .watch: return "Watch this window and tell me when it's done"
         case .annotate: return "Annotate the screen"
         case .dimMore: return "Dim the screen more"
         case .dimLess: return "Dim the screen less"
@@ -103,7 +108,8 @@ enum FlowbarShortcut: UInt32, CaseIterable {
     }
 }
 
-/// Manages the slide-out side panel on the left or right edge of the screen.
+/// Manages Boulder's panel, which drops out of the notch or slides out of the
+/// left or right edge of the screen.
 /// It stays open until a command closes it: ⌥⌘S, Esc, the close button or
 /// `/hide`. Hiding when the pointer leaves is opt-in.
 final class FlowbarSideDockController: ObservableObject {
@@ -114,7 +120,10 @@ final class FlowbarSideDockController: ObservableObject {
     @Published private(set) var isVisible = false
     @Published var selectedTab: FlowbarSideTab = .chat
     @Published var selectedTool: FlowbarTool = .calculator
-    @Published private(set) var activeEdge: FlowbarDockEdge = .right
+    @Published private(set) var activeEdge: FlowbarDockEdge = .top
+    /// The black strip at the top of the panel while it hangs from the notch.
+    @Published private(set) var notchHeight: CGFloat = 32
+    private var revealCount = 0
     @Published private(set) var failedShortcuts: [FlowbarShortcut] = []
     @Published private(set) var commandFeedback: String?
 
@@ -142,7 +151,25 @@ final class FlowbarSideDockController: ObservableObject {
         installMouseMonitors()
         applyDimming()
         FlowbarMiniBot.shared.sync()
+        BoulderIsland.shared.start()
+        BoulderGuide.shared.start()
         FlowbarServerHost.shared.startIfEnabled()
+        introduce()
+    }
+
+    /// Once, after Boulder moved into the notch.
+    private func introduce() {
+        let key = "boulder.introducedNotch"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            BoulderBuddy.shared.notify("I live up here now", "Click me to open. Hold Control and talk to ask about your screen.") {
+                self?.show(tab: .chat)
+            }
+            if !AXIsProcessTrusted() {
+                _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+            }
+        }
     }
 
     // MARK: - Showing and hiding
@@ -168,29 +195,40 @@ final class FlowbarSideDockController: ObservableObject {
 
         ensurePanel()
         guard let panel = dockPanel else { return }
-        let visible = screenForMouse().visibleFrame
-        let width = CGFloat(min(max(settings.panelWidth, 360), 560))
-        let margin: CGFloat = 10
-        let height = min(max(visible.height - margin * 2, 560), 940)
-        let y = visible.midY - height / 2
-        let x = activeEdge == .left ? visible.minX + margin : visible.maxX - width - margin
-        let frame = NSRect(x: x, y: y, width: width, height: height)
+        let screen = screenForMouse()
+        let frame = panelFrame(on: screen)
+        let wasVisible = isVisible
+        isVisible = true
+        panel.hasShadow = activeEdge != .top
 
-        if !isVisible {
-            let offset: CGFloat = activeEdge == .left ? -32 : 32
-            panel.setFrame(frame.offsetBy(dx: offset, dy: 0), display: true)
-            panel.alphaValue = 0
-            isVisible = true
-        }
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.2
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel.animator().setFrame(frame, display: true)
-            panel.animator().alphaValue = 1
+        if activeEdge == .top {
+            let height = BoulderNotch.size(on: screen).height
+            if notchHeight != height { notchHeight = height }
+            panel.alphaValue = 1
+            panel.setFrame(frame, display: true)
+            if !wasVisible {
+                reveal(true)
+                FlowerHaptics.step()
+            }
+            panel.orderFrontRegardless()
+        } else {
+            clearReveal()
+            if !wasVisible {
+                let offset: CGFloat = activeEdge == .left ? -32 : 32
+                panel.setFrame(frame.offsetBy(dx: offset, dy: 0), display: true)
+                panel.alphaValue = 0
+            }
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.2
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().setFrame(frame, display: true)
+                panel.animator().alphaValue = 1
+            }
         }
         if takeFocus { panel.makeKey() }
         FlowbarMiniBot.shared.setHidden(false)
+        BoulderIsland.shared.setHidden(false)
         FlowerSnow.shared.setRunning(true)
         FlowbarAIService.shared.warmUp()
         FlowbarDCServerStore.shared.panelDidShow()
@@ -202,6 +240,16 @@ final class FlowbarSideDockController: ObservableObject {
         edgeArmed = false
         hideTimer?.invalidate()
         hideTimer = nil
+        FlowbarDCServerStore.shared.panelDidHide()
+        if activeEdge == .top {
+            reveal(false) { [weak self] in
+                guard let self, !self.isVisible else { return }
+                panel.orderOut(nil)
+                self.clearReveal()
+                FlowerSnow.shared.setRunning(false)
+            }
+            return
+        }
         let offset: CGFloat = activeEdge == .left ? -32 : 32
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.16
@@ -214,7 +262,85 @@ final class FlowbarSideDockController: ObservableObject {
                 FlowerSnow.shared.setRunning(false)
             }
         })
-        FlowbarDCServerStore.shared.panelDidHide()
+    }
+
+    private func panelFrame(on screen: NSScreen) -> NSRect {
+        let visible = screen.visibleFrame
+        let width = CGFloat(min(max(FlowbarSettings.shared.panelWidth, 360), 560))
+        if activeEdge == .top {
+            // Wider, since it hangs in the middle, and up to the very edge.
+            let wide = min(width + 200, visible.width - 40)
+            let height = min(screen.frame.maxY - visible.minY - 12, 780)
+            return NSRect(x: screen.frame.midX - wide / 2, y: screen.frame.maxY - height, width: wide, height: height)
+        }
+        let margin: CGFloat = 10
+        let height = min(max(visible.height - margin * 2, 560), 940)
+        let x = activeEdge == .left ? visible.minX + margin : visible.maxX - width - margin
+        return NSRect(x: x, y: visible.midY - height / 2, width: width, height: height)
+    }
+
+    // MARK: - Growing out of the notch
+
+    /// Opens a hole from the size of the notch to the whole panel, or back.
+    private func reveal(_ opening: Bool, then: (() -> Void)? = nil) {
+        guard let view = dockPanel?.contentView else { return }
+        revealCount += 1
+        let current = revealCount
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            clearReveal()
+            then?()
+            return
+        }
+        view.wantsLayer = true
+        view.layoutSubtreeIfNeeded()
+        guard let layer = view.layer else {
+            then?()
+            return
+        }
+        let bounds = view.bounds
+        let notch = BoulderNotch.size(on: dockPanel?.screen ?? screenForMouse())
+        let small = CGRect(x: bounds.midX - notch.width / 2 - 40, y: bounds.maxY - notch.height, width: notch.width + 80, height: notch.height)
+        let closed = Self.hole(small, radius: 12)
+        let open = Self.hole(bounds, radius: 26)
+
+        let old = layer.mask as? CAShapeLayer
+        let start = old?.presentation()?.path ?? (opening ? closed : open)
+        let end = opening ? open : closed
+        let mask = CAShapeLayer()
+        mask.frame = bounds
+        mask.path = end
+        let growth: CABasicAnimation
+        if opening {
+            let spring = CASpringAnimation(keyPath: "path")
+            spring.stiffness = 230
+            spring.damping = 24
+            spring.duration = spring.settlingDuration
+            growth = spring
+        } else {
+            growth = CABasicAnimation(keyPath: "path")
+            growth.duration = 0.22
+            growth.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        }
+        growth.fromValue = start
+        growth.toValue = end
+        mask.add(growth, forKey: "reveal")
+        layer.mask = mask
+        DispatchQueue.main.asyncAfter(deadline: .now() + growth.duration) { [weak self] in
+            guard let self, self.revealCount == current else { return }
+            if opening { self.clearReveal() }
+            then?()
+        }
+    }
+
+    private func clearReveal() {
+        revealCount += 1
+        dockPanel?.contentView?.layer?.mask = nil
+    }
+
+    /// Rounded at the bottom only: the top corners lie above the edge.
+    private static func hole(_ area: CGRect, radius: CGFloat) -> CGPath {
+        let taller = CGRect(x: area.minX, y: area.minY, width: area.width, height: area.height + radius * 2)
+        return CGPath(roundedRect: taller, cornerWidth: radius, cornerHeight: radius, transform: nil)
     }
 
     /// Takes everything of Boulder's off the screen at once, without animation.
@@ -228,6 +354,12 @@ final class FlowbarSideDockController: ObservableObject {
         hideTimer?.invalidate()
         hideTimer = nil
         dockPanel?.orderOut(nil)
+        clearReveal()
+        BoulderHands.shared.stop()
+        BoulderGuide.shared.cancel()
+        BoulderBoard.shared.close()
+        BoulderSpeech.shared.stop()
+        BoulderIsland.shared.setHidden(true)
         FlowbarMiniBot.shared.closePopup()
         FlowbarMiniBot.shared.setHidden(true)
         FlowerSnow.shared.setRunning(false)
@@ -295,6 +427,11 @@ final class FlowbarSideDockController: ObservableObject {
             hide()
         case .move(let edge):
             settings.dockEdge = edge
+            if isVisible {
+                // It takes another shape there, so it starts afresh.
+                dockPanel?.orderOut(nil)
+                isVisible = false
+            }
             show(edge: edge)
         case .annotate:
             FlowbarScreenAnnotator.shared.beginCaptureAndAnnotate()
@@ -327,8 +464,12 @@ final class FlowbarSideDockController: ObservableObject {
             selectedTool = tool
             show(tab: .tools)
         case .explain(let question):
-            show(tab: .teach)
-            Task { await FlowbarTutorEngine.shared.explain(question) }
+            hide()
+            BoulderGuide.shared.ask(question)
+        case .control(let goal):
+            BoulderHands.shared.start(goal)
+        case .watch:
+            Task { await BoulderWatch.shared.watchFront() }
         case .help:
             report(FlowbarCommand.helpText, seconds: 9)
         case .unknown(let text):
@@ -384,8 +525,8 @@ final class FlowbarSideDockController: ObservableObject {
         let settings = FlowbarSettings.shared
         let mouse = NSEvent.mouseLocation
         let frame = screenForMouse().frame
-        let nearLeft = settings.dockEdge != .right && mouse.x <= frame.minX + 3
-        let nearRight = settings.dockEdge != .left && mouse.x >= frame.maxX - 3
+        let nearLeft = [.left, .both].contains(settings.dockEdge) && mouse.x <= frame.minX + 3
+        let nearRight = [.right, .both].contains(settings.dockEdge) && mouse.x >= frame.maxX - 3
 
         if !isVisible {
             guard nearLeft || nearRight else {
@@ -483,6 +624,7 @@ final class FlowbarSideDockController: ObservableObject {
         case .clearDimming: run(.clearDimming)
         case .lock: run(.lock)
         case .panic: panic()
+        case .watch: run(.watch)
         }
     }
 }

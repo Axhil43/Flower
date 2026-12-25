@@ -2,7 +2,7 @@
 
 # Boulder
 
-A Mac side panel and desktop character with AI chat, agents, a coding assistant, a screen tutor, notes, encrypted messages, screen dimming and everyday tools, plus controls around the notch.
+An assistant that lives in your Mac's notch and as a character on the desktop. Hold Control, talk and draw on the screen, and it explains or does it for you. With AI chat, agents, a coding assistant, biochemical pathways, notes, encrypted messages, screen dimming and everyday tools.
 
 Needs macOS 14 or later on Apple silicon.
 
@@ -14,7 +14,7 @@ Needs macOS 14 or later on Apple silicon.
 
 It builds, installs and opens the app. To update later, run `git pull && ./run.sh`.
 
-Press Control + Option + S to open the panel. See the [guide](docs/FLOWER.md), the [message server](docs/FLOWER.md#team-server) and [training your own tutor](docs/TRAINING.md).
+Click the notch, or press Control + Option + S. See the [guide](docs/FLOWER.md), the [message server](docs/FLOWER.md#team-server) and [training your own tutor](docs/TRAINING.md).
 
 ## Credits
 

@@ -1,15 +1,41 @@
-# Boulder side panel
+# Boulder
 
 ## Build and open
 
-    ./build.sh --dev --install
-    open -a /Applications/Boulder.app
+    ./run.sh
+
+## The notch
+
+Boulder sits around the notch, or at the same place on a display without one. Click it to open everything. It widens while it listens, thinks, talks or works, and knocks when something is done. Click a notice to go to it.
+
+The button beside the gear moves the panel to the side and back; so do `/top`, `/left` and `/right`. If the older notch features are on, they show when they have something, such as music, and a button in the panel opens them.
+
+## Hold to talk
+
+Hold **Control** or **Fn**, talk, and draw on the screen if you like. Let go:
+
+- A question gets a lesson. Boulder talks, frames the parts on your screen and writes on a whiteboard at the side, where you can draw too.
+- A task gets done, see below.
+
+It needs Accessibility, Microphone, Speech Recognition and Screen Recording. One picture of the screen goes to the AI for each question. Key and voice (American, British and others your Mac has) are under Settings, Talk and draw.
+
+## Boulder uses your Mac
+
+Say it while holding the key, type `/do go to my home access center`, or ask in the chat and press the button. Boulder looks at the screen, clicks and types, step by step.
+
+- **Esc** or the stop button in the notch stops it. It waits while you move the mouse.
+- It asks first before things like sending, buying, submitting or deleting, and before every step in Terminal, System Settings and password managers.
+- It does not type into password fields. Sign in yourself, then ask again.
+- Every step sends a picture of your screen to the AI named in the Teach tab. Close what it should not see.
+- It can misread a page or press the wrong thing, so watch it with anything important. Free AI plans may make it pause.
+- To switch it off: Apps, Plugins, "Use my Mac".
 
 ## Shortcuts
 
 | Keys | Action |
 | --- | --- |
-| ⌥⌘S | Show or hide the panel (Esc also closes it) |
+| ⌥⌘S or ⌃⌥S | Show or hide Boulder (Esc also closes it) |
+| ⌃⌥W | Watch the window in front; again to stop |
 | ⌥⌘A | Annotate the screen |
 | ⌃⌥⌘] / ⌃⌥⌘[ | Dim the screen more / less |
 | ⌃⌥⌘= / ⌃⌥⌘- | Display brightness up / down |
@@ -17,7 +43,7 @@
 | ⌃⌥⌘L | Lock the chat server |
 
 Typed commands work in any message field: `/dim 40`, `/bright 80`, `/warm 20`,
-`/panel 30`, `/clear`, `/left`, `/right`, `/hide`, `/annotate`, `/lock`, `/snow`, `/lights`, `/help`.
+`/panel 30`, `/clear`, `/do`, `/watch`, `/top`, `/left`, `/right`, `/hide`, `/annotate`, `/lock`, `/snow`, `/lights`, `/help`.
 
 Brightness needs Display brightness switched on in Settings.
 
@@ -53,7 +79,8 @@ To run it without the app, use `Server/start-server.sh`, and `invite`,
 ## Boulder AI
 
 - Works as soon as one AI is connected, with nothing to download. It uses the free ones first and shows which one answered. On macOS 26 with Apple Intelligence it works without a key.
-- **Agents**: eleven built in, plus your own. Each can use its own AI.
+- **Agents**: twelve built in, plus your own. Each can use its own AI.
+- **Biochemical pathways** (Agents tab): fourteen pathways drawn step by step with enzymes, costs, control and a quiz. ATP counts follow the 2.5 per NADH convention.
 - **Side chats**: the button at the top left of the chat lists agents and earlier chats, with search.
 - **Notes**: write them, or press the note button under an answer. Summarize, Quiz me and Flashcards send that note to the AI.
 - **Plugins** (Apps, Plugins): open apps, search websites, save notes, set reminders, change the screen mode, run your Shortcuts. The AI only offers a button; nothing happens until you press it.
@@ -72,7 +99,8 @@ Point at it for its buttons, click it for a small chat, drag it anywhere.
 
 Choose a project folder, then say what to build or fix. It reads, searches, writes and edits files in that folder, and runs commands.
 
-- Every change and command waits for your yes. "Edit without asking" covers files, never commands.
+- **Ask first** waits for your yes on each change. **Plan only** looks and plans. **Auto-edit** changes files by itself. Commands always ask.
+- It reads `BOULDER.md`, `CLAUDE.md` or `AGENTS.md` in the folder for your project's rules.
 - Its file tools cannot leave the folder, and skip files that usually hold keys, such as `.env`. **A command you approve runs with your full rights and can reach outside the folder**, so read it first.
 - "Undo" puts back the files it wrote. It does not undo what a command did.
 - What it reads goes to the AI named under the message box.
@@ -94,7 +122,7 @@ Snow falls inside the panel and lies along the bottom of the white area. Scroll 
 
 ## Screen tutor, mini bot and modes
 
-- **Teach tab** or `/explain your question`: takes one screenshot, sends it to the chosen model, lists the steps, frames the matching spot on screen and writes notes on the whiteboard. Framing is the model's estimate and can be off.
+- **Teach tab** or `/explain your question`: the same lesson without the key. Framing is the model's estimate and can be off.
 - **Mini bot**: click the floating flower for a small chat you can type or speak into. Drag it to move it; turn it off in Settings.
 - **Modes**: `/focus`, `/study`, `/night`, or the buttons under the panel. `/clear` turns dimming off.
 - **Boulder AI**: free and on your Mac. Settings, Boulder chatbot, offers the small model trained for Boulder (press **Set up**) or any [Ollama](https://ollama.com) model (press **Download and use**).

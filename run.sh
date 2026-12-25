@@ -33,4 +33,4 @@ fi
 
 open -a /Applications/Boulder.app || stop "Built, but it did not open. Open Boulder from Applications."
 echo
-echo "✓ Boulder is open. Press Control + Option + S to show the panel."
+echo "✓ Boulder is open. Click the notch at the top of your screen."

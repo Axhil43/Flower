@@ -10,7 +10,7 @@ import SwiftUI
 final class FlowbarMiniBot {
     static let shared = FlowbarMiniBot()
 
-    static let size: CGFloat = 104
+    static let size: CGFloat = 132
     private static let popupSize = NSSize(width: 348, height: 430)
     private static let positionKey = "flowbar2.miniBot.origin"
 
@@ -65,6 +65,8 @@ final class FlowbarMiniBot {
             if popupWasOpen { popup?.orderFrontRegardless() }
         }
     }
+
+    func setClickThrough(_ on: Bool) { bot?.ignoresMouseEvents = on }
 
     // MARK: - Pop-up
 
@@ -190,6 +192,9 @@ private final class FlowbarMiniBotView: NSView {
             FlowbarVoice.shared.objectWillChange.eraseToAnyPublisher(),
             BoulderTalk.shared.objectWillChange.eraseToAnyPublisher(),
             BoulderCode.shared.objectWillChange.eraseToAnyPublisher(),
+            BoulderHands.shared.objectWillChange.eraseToAnyPublisher(),
+            BoulderSpeech.shared.objectWillChange.eraseToAnyPublisher(),
+            BoulderWatch.shared.objectWillChange.eraseToAnyPublisher(),
             BoulderBuddy.shared.objectWillChange.eraseToAnyPublisher()
         ]
         Publishers.MergeMany(sources)
@@ -210,13 +215,16 @@ private final class FlowbarMiniBotView: NSView {
     }
 
     private func updateMood() {
+        face.holdsWrench = BoulderCode.shared.isWorking || !BoulderWatch.shared.watching.isEmpty
         if BoulderBuddy.shared.isHappy {
             face.mood = .happy
-        } else if BoulderTalk.shared.phase == .speaking {
+        } else if BoulderHands.shared.isWorking || BoulderCode.shared.isWorking {
+            face.mood = .working
+        } else if BoulderTalk.shared.phase == .speaking || BoulderSpeech.shared.isSpeaking {
             face.mood = .speaking
         } else if FlowbarVoice.shared.isListening {
             face.mood = .listening
-        } else if FlowbarAIService.shared.isBusy || FlowbarTutorEngine.shared.isWorking || BoulderCode.shared.isWorking {
+        } else if FlowbarAIService.shared.isBusy || FlowbarTutorEngine.shared.isWorking {
             face.mood = .thinking
         } else {
             face.mood = .idle

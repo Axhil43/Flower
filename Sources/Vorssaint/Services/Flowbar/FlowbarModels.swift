@@ -5,6 +5,7 @@ import AppKit
 import SwiftUI
 
 enum FlowbarDockEdge: String, CaseIterable, Identifiable, Codable {
+    case top
     case left
     case right
     case both
@@ -13,14 +14,16 @@ enum FlowbarDockEdge: String, CaseIterable, Identifiable, Codable {
 
     var label: String {
         switch self {
+        case .top: return "Notch"
         case .left: return "Left"
         case .right: return "Right"
-        case .both: return "Both"
+        case .both: return "Both sides"
         }
     }
 
     var symbol: String {
         switch self {
+        case .top: return "rectangle.topthird.inset.filled"
         case .left: return "sidebar.left"
         case .right: return "sidebar.right"
         case .both: return "rectangle.split.3x1"
@@ -279,6 +282,15 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             sfSymbol: "cube.fill",
             defaultProvider: .local,
             accentHex: "#2F8F83"
+        ),
+        FlowbarTutorAgent(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111112")!,
+            name: "Biology & Biochemistry",
+            role: "Cells, genes & pathways",
+            systemPrompt: "You are a biology and biochemistry teacher. Start with the big picture in one sentence, then go step by step. For a pathway, give each step as substrate, enzyme, product, and say where ATP, NADH, FADH2, NADPH or CO2 come in, which steps are irreversible, how it is regulated and where in the cell it happens. Link it to a disease or everyday example when that helps memory. State which counting convention you use for ATP yields. Say so when something is debated or you are not sure. For questions about someone's own health, explain the biology and point them to their doctor.",
+            sfSymbol: "leaf.fill",
+            defaultProvider: .local,
+            accentHex: "#2E9E5B"
         )
     ]
 }
@@ -447,7 +459,7 @@ final class FlowbarSettings: ObservableObject {
 
     private let d = UserDefaults.standard
     private enum Key {
-        static let edge = "flowbar2.dockEdge"
+        static let edge = "boulder.dockEdge"
         static let edgeHoverEnabled = "flowbar2.edgeHoverEnabled"
         static let hotkeyEnabled = "flowbar2.hotkeyEnabled"
         static let autoHide = "flowbar2.autoHide"
@@ -657,7 +669,7 @@ final class FlowbarSettings: ObservableObject {
         self.localEnabled = d.bool(forKey: Key.localEnabled)
         self.localModel = d.string(forKey: Key.localModel) ?? "gemma3"
         self.miniBotEnabled = d.object(forKey: Key.miniBot) == nil ? true : d.bool(forKey: Key.miniBot)
-        self.dockEdge = FlowbarDockEdge(rawValue: d.string(forKey: Key.edge) ?? "right") ?? .right
+        self.dockEdge = FlowbarDockEdge(rawValue: d.string(forKey: Key.edge) ?? "") ?? .top
         self.edgeHoverEnabled = d.object(forKey: Key.edgeHoverEnabled) == nil ? true : d.bool(forKey: Key.edgeHoverEnabled)
         self.hotkeyEnabled = d.object(forKey: Key.hotkeyEnabled) == nil ? true : d.bool(forKey: Key.hotkeyEnabled)
         self.autoHide = d.bool(forKey: Key.autoHide)

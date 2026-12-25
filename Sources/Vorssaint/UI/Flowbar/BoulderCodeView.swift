@@ -11,7 +11,7 @@ struct BoulderCodeView: View {
     @State private var undoing = false
     @FocusState private var focused: Bool
 
-    private static let ideas = ["Make a simple website about me", "Explain this project", "Find and fix a bug"]
+    private static let ideas = ["Make a simple website about me", "Explain this project", "Find and fix a bug", "Write a BOULDER.md with notes about this project"]
     /// Good at code first. The group cannot take turns with tools.
     private static let providers: [FlowbarAIProvider] = [.local, .claude, .gpt, .gemini, .grok, .groq, .custom]
 
@@ -143,10 +143,17 @@ struct BoulderCodeView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .disabled(code.isWorking)
-                Toggle("Edit without asking", isOn: $code.editsFreely)
-                    .toggleStyle(.checkbox)
-                    .font(.system(size: 11))
-                    .help("Commands always ask, because they can reach outside the folder.")
+                Menu {
+                    ForEach(BoulderCode.Mode.allCases, id: \.self) { mode in
+                        Button(mode.label) { code.mode = mode }
+                    }
+                } label: {
+                    Text(code.mode.label).font(.system(size: 11))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(code.isWorking)
+                .help("Ask first: a yes for each change. Plan only: looks and plans. Auto-edit: changes files by itself. Commands always ask.")
                 Spacer()
                 Button { code.isWorking ? code.stop() : send() } label: {
                     Image(systemName: code.isWorking ? "stop.fill" : "arrow.up")

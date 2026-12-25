@@ -10,6 +10,13 @@ enum FlowerHaptics {
     /// A slider passing a quarter mark, or a mode change.
     static func step() { perform(.levelChange) }
 
+    /// A knock: something is done or needs an answer.
+    static func alert() {
+        for beat in 0..<3 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(beat) * 0.12) { perform(beat == 1 ? .generic : .levelChange) }
+        }
+    }
+
     private static func perform(_ pattern: NSHapticFeedbackManager.FeedbackPattern) {
         guard FlowbarSettings.shared.hapticsEnabled else { return }
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)

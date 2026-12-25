@@ -13,7 +13,18 @@ struct FlowbarTutorsView: View {
     @State private var newPrompt = ""
     @State private var newProvider: FlowbarAIProvider = .local
 
+    @AppStorage("boulder.showsPathways") private var showsPathways = false
+
     var body: some View {
+        VStack(spacing: 0) {
+            FlowerSegments(options: [(value: false, label: "Agents"), (value: true, label: "Biochemical pathways")],
+                           selection: showsPathways) { showsPathways = $0 }
+                .padding(.horizontal, 12)
+            if showsPathways { BoulderPathwaysView() } else { agents }
+        }
+    }
+
+    private var agents: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {

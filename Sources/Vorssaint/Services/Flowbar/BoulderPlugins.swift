@@ -6,7 +6,7 @@ import EventKit
 
 /// What Boulder AI may offer to do on this Mac. Each can be switched off.
 enum BoulderPlugin: String, CaseIterable, Identifiable {
-    case apps, web, notes, reminders, screen, shortcuts
+    case apps, web, notes, reminders, screen, shortcuts, control
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum BoulderPlugin: String, CaseIterable, Identifiable {
         case .reminders: return "Set reminders"
         case .screen: return "Screen modes"
         case .shortcuts: return "Run Shortcuts"
+        case .control: return "Use my Mac"
         }
     }
 
@@ -29,6 +30,7 @@ enum BoulderPlugin: String, CaseIterable, Identifiable {
         case .reminders: return "In Apple's Reminders"
         case .screen: return "Focus, study and night"
         case .shortcuts: return "Reaches any app the Shortcuts app can control"
+        case .control: return "Clicks and types for you. Esc stops it."
         }
     }
 
@@ -40,6 +42,7 @@ enum BoulderPlugin: String, CaseIterable, Identifiable {
         case .reminders: return "bell"
         case .screen: return "moon"
         case .shortcuts: return "square.stack.3d.up"
+        case .control: return "cursorarrow.rays"
         }
     }
 
@@ -52,6 +55,7 @@ enum BoulderPlugin: String, CaseIterable, Identifiable {
         case .reminders: return #"{"do":"reminders","text":"What to do","when":"2026-01-31T17:00"}  (when may be left out)"#
         case .screen: return #"{"do":"screen","text":"study"}  (off, focus, study or night)"#
         case .shortcuts: return #"{"do":"shortcuts","text":"Exact name"}"#
+        case .control: return #"{"do":"control","text":"The whole task in the user's words"}  (clicks and types in any app or website; for tasks the others cannot do)"#
         }
     }
 }
@@ -84,6 +88,8 @@ struct BoulderAction: Identifiable, Codable, Equatable {
             return "\(text.capitalized) mode"
         case .shortcuts:
             return "Run shortcut: \(text)"
+        case .control:
+            return "Do it for me: \(text)"
         }
     }
 
@@ -217,6 +223,9 @@ final class BoulderPlugins: ObservableObject {
             guard shortcutNames.contains(action.text) else { return "No shortcut with that name" }
             let result = await Self.run("/usr/bin/shortcuts", ["run", action.text])
             return result.ok ? "Done" : "The shortcut failed"
+        case .control:
+            BoulderHands.shared.start(action.text)
+            return BoulderHands.shared.isWorking ? "Started" : "Not started"
         }
     }
 
@@ -243,7 +252,7 @@ final class BoulderPlugins: ObservableObject {
         return URL(string: (pages[place.lowercased()] ?? "https://www.google.com/search?q=") + words)
     }
 
-    private static func run(_ program: String, _ arguments: [String]) async -> (ok: Bool, text: String) {
+    static func run(_ program: String, _ arguments: [String]) async -> (ok: Bool, text: String) {
         await Task.detached { () -> (ok: Bool, text: String) in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: program)

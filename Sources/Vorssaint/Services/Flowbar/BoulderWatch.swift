@@ -65,6 +65,31 @@ final class BoulderWatch: ObservableObject {
         }
     }
 
+    /// Starts watching the window in front, or stops when it already does.
+    @MainActor
+    func watchFront() async {
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        // The list runs from front to back.
+        let row = list.first { row in
+            (row[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == front && (row[kCGWindowLayer as String] as? NSNumber)?.intValue == 0
+        }
+        let number = (row?[kCGWindowNumber as String] as? NSNumber)?.uint32Value
+        await loadChoices()
+        guard let target = choices.first(where: { $0.id == number }) ?? choices.first(where: { $0.process == front }) else {
+            BoulderBuddy.shared.notify("Nothing to watch", problem ?? "Click the window first, then try again.", isGood: false) {}
+            return
+        }
+        if watching.contains(target) {
+            stop(target)
+            BoulderBuddy.shared.notify("I stopped watching", target.title) {}
+            return
+        }
+        start(target)
+        BoulderBuddy.shared.notify(problem == nil ? "Watching \(target.app)" : "That did not work",
+                                   problem ?? "Go do something else. I'll tell you when it's done.", isGood: problem == nil) {}
+    }
+
     func start(_ target: Target) {
         guard tasks[target.id] == nil else { return }
         guard watching.count < Self.maximum else {

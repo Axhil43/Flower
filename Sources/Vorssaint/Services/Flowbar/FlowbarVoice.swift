@@ -4,6 +4,24 @@
 import AVFoundation
 import Speech
 
+/// How loud the microphone is, from 0 to 1. Kept apart, since it changes many
+/// times a second and few views need it.
+final class BoulderMeter: ObservableObject {
+    static let shared = BoulderMeter()
+    @Published fileprivate(set) var level: Float = 0
+    private init() {}
+
+    /// Called on the audio thread.
+    fileprivate static func read(_ buffer: AVAudioPCMBuffer) {
+        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+        let count = Int(buffer.frameLength)
+        var sum: Float = 0
+        for index in 0..<count { sum += samples[index] * samples[index] }
+        let loudness = min((sum / Float(count)).squareRoot() * 12, 1)
+        DispatchQueue.main.async { shared.level = shared.level * 0.5 + loudness * 0.5 }
+    }
+}
+
 /// Turns speech into text for a message field. It listens only between two
 /// presses of the microphone button, and on this Mac where the language allows.
 final class FlowbarVoice: ObservableObject {
@@ -76,6 +94,7 @@ final class FlowbarVoice: ObservableObject {
         input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
             request.append(buffer)
+            BoulderMeter.read(buffer)
         }
         engine.prepare()
         do {

@@ -10,9 +10,21 @@ struct FlowbarSideDockView: View {
     @ObservedObject private var recorder = ScreenRecorderService.shared
     @State private var showingMoreDisplay = false
 
+    private var isTop: Bool { dock.activeEdge == .top }
+    private var strip: CGFloat { isTop ? dock.notchHeight : 0 }
+
+    /// Hanging from the notch, only the lower corners are round.
+    private var outline: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: isTop ? 0 : 18, bottomLeadingRadius: isTop ? 26 : 18,
+                               bottomTrailingRadius: isTop ? 26 : 18, topTrailingRadius: isTop ? 0 : 18, style: .continuous)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            header.onFlowerFrame()
+            Color.black.frame(height: strip)
+            header
+                .onFlowerFrame()
+                .background(LinearGradient(colors: [.black.opacity(isTop ? 1 : 0), .black.opacity(0)], startPoint: .top, endPoint: .bottom))
             tabBar.onFlowerFrame()
 
             Group {
@@ -45,13 +57,10 @@ struct FlowbarSideDockView: View {
             displayControls.onFlowerFrame()
         }
         .background(FlowerStyle.accent)
-        .overlay(alignment: .top) { if settings.lightsEnabled { FlowerGarland() } }
+        .overlay(alignment: .top) { if settings.lightsEnabled { FlowerGarland().padding(.top, strip) } }
         .overlay(Color.black.opacity(settings.panelDimming * 0.6).allowsHitTesting(false))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(0.25), lineWidth: 1)
-        )
+        .clipShape(outline)
+        .overlay(outline.stroke(Color.white.opacity(isTop ? 0.12 : 0.25), lineWidth: 1).allowsHitTesting(false))
     }
 
     private var header: some View {
@@ -65,27 +74,7 @@ struct FlowbarSideDockView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            FlowerIconButton(symbol: "snowflake", help: settings.snowEnabled ? "Stop the snow" : "Let it snow",
-                             active: settings.snowEnabled) {
-                dock.run(.snow)
-            }
-            FlowerIconButton(symbol: "pencil.and.outline", help: "Annotate the screen (⌥⌘A)") {
-                dock.run(.annotate)
-            }
-            FlowerIconButton(symbol: recorder.isRecording ? "stop.circle.fill" : "record.circle",
-                             help: recorder.isRecording ? "Stop recording" : "Record the screen",
-                             active: recorder.isRecording) {
-                dock.run(.record)
-            }
-            FlowerIconButton(
-                symbol: dock.activeEdge == .left ? "sidebar.right" : "sidebar.left",
-                help: "Move to the other side"
-            ) {
-                dock.run(.move(dock.activeEdge == .left ? .right : .left))
-            }
-            FlowerIconButton(symbol: "gearshape", help: "Settings", active: dock.selectedTab == .keys) {
-                dock.selectedTab = .keys
-            }
+            Group { tools }
             FlowerIconButton(symbol: "xmark", help: "Close (Esc or ⌥⌘S)") {
                 dock.hide()
             }
@@ -93,6 +82,40 @@ struct FlowbarSideDockView: View {
         .padding(.horizontal, FlowerStyle.pad)
         .padding(.top, settings.lightsEnabled ? 20 : 12)
         .padding(.bottom, 10)
+    }
+
+    @ViewBuilder
+    private var tools: some View {
+        FlowerIconButton(symbol: "snowflake", help: settings.snowEnabled ? "Stop the snow" : "Let it snow",
+                         active: settings.snowEnabled) {
+            dock.run(.snow)
+        }
+        FlowerIconButton(symbol: "pencil.and.outline", help: "Annotate the screen (⌥⌘A)") {
+            dock.run(.annotate)
+        }
+        FlowerIconButton(symbol: "eye", help: "Watch the window in front and tell me when it's done (⌃⌥W)") {
+            dock.run(.watch)
+        }
+        FlowerIconButton(symbol: recorder.isRecording ? "stop.circle.fill" : "record.circle",
+                         help: recorder.isRecording ? "Stop recording" : "Record the screen",
+                         active: recorder.isRecording) {
+            dock.run(.record)
+        }
+        FlowerIconButton(
+            symbol: isTop ? "sidebar.right" : "rectangle.topthird.inset.filled",
+            help: isTop ? "Move to the side" : "Move to the notch"
+        ) {
+            dock.run(.move(isTop ? .right : .top))
+        }
+        if isTop, NotchSupport.isEnabled() {
+            FlowerIconButton(symbol: "ellipsis.rectangle", help: "Music, timers and the other notch tools") {
+                dock.hide()
+                NotchService.shared.open()
+            }
+        }
+        FlowerIconButton(symbol: "gearshape", help: "Settings", active: dock.selectedTab == .keys) {
+            dock.selectedTab = .keys
+        }
     }
 
     private var tabBar: some View {

@@ -5,15 +5,27 @@ import AppKit
 import SceneKit
 import simd
 
-enum BoulderMood { case idle, thinking, listening, speaking, happy }
+enum BoulderMood { case idle, thinking, listening, speaking, happy, working }
 
 /// The 3D character on the desktop: a small stone figure with snow on its
-/// head. It breathes, blinks, looks at the pointer, hops and waves.
+/// head, a tool belt and a hammer. It breathes, blinks, looks at the pointer,
+/// hops, waves and swings its tool.
 final class BoulderBotScene: SCNView {
     var mood: BoulderMood = .idle {
         didSet { if mood != oldValue { moodChanged() } }
     }
 
+    /// A wrench while it codes or watches, a hammer otherwise.
+    var holdsWrench = false {
+        didSet {
+            hammer.isHidden = holdsWrench
+            wrench.isHidden = !holdsWrench
+        }
+    }
+
+    private let hammer = SCNNode()
+    private let wrench = SCNNode()
+    private var playTimer: Timer?
     private let figure = SCNNode()
     /// Carries the hops and tilts, so they do not fight with looking around.
     private let body = SCNNode()
@@ -27,7 +39,7 @@ final class BoulderBotScene: SCNView {
         super.init(frame: NSRect(x: 0, y: 0, width: size, height: size), options: nil)
         backgroundColor = .clear
         antialiasingMode = .multisampling4X
-        preferredFramesPerSecond = 30
+        preferredFramesPerSecond = 60
         let scene = SCNScene()
         scene.background.contents = NSColor.clear
         self.scene = scene
@@ -44,28 +56,42 @@ final class BoulderBotScene: SCNView {
         blinkTimer?.invalidate()
         lookTimer = nil
         blinkTimer = nil
+        playTimer?.invalidate()
+        playTimer = nil
         isPlaying = running
         guard running, !isStill else { return }
-        lookTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in self?.look() }
-        blinkTimer = Timer.scheduledTimer(withTimeInterval: 3.7, repeats: true) { [weak self] _ in self?.blink() }
+        lookTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.look() }
+        blinkTimer = Timer.scheduledTimer(withTimeInterval: 2.9, repeats: true) { [weak self] _ in self?.blink() }
+        playTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.play() }
     }
 
     // MARK: - Building
 
     private func build(in scene: SCNScene) {
-        body.addChildNode(Self.rock(detail: 2, seed: 0.7, scale: SIMD3(1.08, 0.95, 0.98), snow: true))
+        body.addChildNode(Self.rock(detail: 3, seed: 0.7, scale: SIMD3(1.08, 0.95, 0.98), snow: true))
         for (index, side) in [Float(-1), 1].enumerated() {
-            let hand = Self.rock(detail: 1, seed: Float(index) + 2, scale: SIMD3(0.24, 0.22, 0.22), snow: false)
+            let hand = Self.rock(detail: 2, seed: Float(index) + 2, scale: SIMD3(0.24, 0.22, 0.22), snow: false)
             hand.simdPosition = Self.handHome(index)
             body.addChildNode(hand)
             hands.append(hand)
-            let foot = Self.rock(detail: 1, seed: Float(index) + 4, scale: SIMD3(0.32, 0.17, 0.38), snow: false)
+            let foot = Self.rock(detail: 2, seed: Float(index) + 4, scale: SIMD3(0.32, 0.17, 0.38), snow: false)
             foot.simdPosition = SIMD3(side * 0.42, -0.96, 0.25)
             figure.addChildNode(foot)
         }
 
+        addBelt()
+        buildHammer()
+        buildWrench()
+        for tool in [hammer, wrench] {
+            // Held at the end of the handle, leaning a little outwards.
+            tool.simdPosition = SIMD3(0.02, 0.02, 0.24)
+            tool.simdEulerAngles = SIMD3(0.10, 0, -0.10)
+            hands[1].addChildNode(tool)
+        }
+        wrench.isHidden = true
+
         let visor = SCNNode(geometry: SCNCapsule(capRadius: 0.28, height: 1.12))
-        visor.geometry?.firstMaterial = Self.material(NSColor(calibratedRed: 0.06, green: 0.11, blue: 0.15, alpha: 1), shine: 0.9)
+        visor.geometry?.firstMaterial = Self.material(NSColor(calibratedRed: 0.06, green: 0.11, blue: 0.15, alpha: 1), roughness: 0.12)
         visor.simdEulerAngles = SIMD3(0, 0, .pi / 2)
         visor.simdScale = SIMD3(1, 1, 0.9)
         visor.simdPosition = SIMD3(0, -0.10, 0.90)
@@ -87,28 +113,114 @@ final class BoulderBotScene: SCNView {
         let camera = SCNNode()
         camera.camera = SCNCamera()
         camera.camera?.fieldOfView = 30
-        camera.simdPosition = SIMD3(0, 0.02, 6.1)
+        camera.simdPosition = SIMD3(0.08, 0.02, 7.3)
         scene.rootNode.addChildNode(camera)
+
+        // A soft sky for the metal and the visor to mirror.
+        scene.lightingEnvironment.contents = Self.sky()
+        scene.lightingEnvironment.intensity = 1.1
 
         let sun = SCNNode()
         sun.light = SCNLight()
         sun.light?.type = .directional
-        sun.light?.intensity = 850
+        sun.light?.intensity = 900
         sun.simdEulerAngles = SIMD3(-0.8, -0.6, 0)
         scene.rootNode.addChildNode(sun)
         let sky = SCNNode()
         sky.light = SCNLight()
         sky.light?.type = .ambient
-        sky.light?.intensity = 480
+        sky.light?.intensity = 260
         scene.rootNode.addChildNode(sky)
+        let rim = SCNNode()
+        rim.light = SCNLight()
+        rim.light?.type = .directional
+        rim.light?.intensity = 420
+        rim.light?.color = NSColor(calibratedRed: 0.55, green: 0.95, blue: 0.95, alpha: 1)
+        rim.simdEulerAngles = SIMD3(-0.3, 2.5, 0)
+        scene.rootNode.addChildNode(rim)
     }
 
-    private static func material(_ color: NSColor, shine: CGFloat = 0) -> SCNMaterial {
+    /// Light from above, darker below.
+    private static func sky() -> NSImage {
+        NSImage(size: NSSize(width: 64, height: 32), flipped: false) { area in
+            let bottom = NSColor(calibratedRed: 0.22, green: 0.26, blue: 0.32, alpha: 1)
+            let top = NSColor(calibratedRed: 0.93, green: 0.97, blue: 1, alpha: 1)
+            NSGradient(starting: bottom, ending: top)?.draw(in: area, angle: 90)
+            return true
+        }
+    }
+
+    // MARK: - Belt and tools
+
+    private func addBelt() {
+        let ring = SCNTorus(ringRadius: 0.95, pipeRadius: 0.075)
+        ring.firstMaterial = Self.material(NSColor(calibratedRed: 0.42, green: 0.25, blue: 0.14, alpha: 1), roughness: 0.6)
+        let belt = SCNNode(geometry: ring)
+        belt.simdScale = SIMD3(1.03, 1.6, 0.95)
+        belt.simdPosition = SIMD3(0, -0.56, 0)
+        body.addChildNode(belt)
+        let plate = SCNBox(width: 0.30, height: 0.24, length: 0.07, chamferRadius: 0.05)
+        plate.firstMaterial = Self.material(NSColor(calibratedRed: 0.96, green: 0.75, blue: 0.26, alpha: 1), roughness: 0.25, metal: 1)
+        let buckle = SCNNode(geometry: plate)
+        buckle.simdPosition = SIMD3(0, -0.56, 0.97)
+        body.addChildNode(buckle)
+    }
+
+    private static let steel = NSColor(calibratedRed: 0.80, green: 0.84, blue: 0.89, alpha: 1)
+
+    private func buildHammer() {
+        let wood = SCNCapsule(capRadius: 0.062, height: 1.15)
+        wood.firstMaterial = Self.material(NSColor(calibratedRed: 0.66, green: 0.42, blue: 0.22, alpha: 1), roughness: 0.55)
+        let handle = SCNNode(geometry: wood)
+        handle.simdPosition = SIMD3(0, 0.38, 0)
+        hammer.addChildNode(handle)
+        let block = SCNCylinder(radius: 0.15, height: 0.52)
+        block.firstMaterial = Self.material(Self.steel, roughness: 0.28, metal: 1)
+        let head = SCNNode(geometry: block)
+        head.simdEulerAngles = SIMD3(0, 0, .pi / 2)
+        head.simdPosition = SIMD3(0.04, 0.92, 0)
+        hammer.addChildNode(head)
+        let disc = SCNCylinder(radius: 0.18, height: 0.10)
+        disc.firstMaterial = Self.material(NSColor(white: 0.62, alpha: 1), roughness: 0.3, metal: 1)
+        let face = SCNNode(geometry: disc)
+        face.simdEulerAngles = SIMD3(0, 0, .pi / 2)
+        face.simdPosition = SIMD3(0.33, 0.92, 0)
+        hammer.addChildNode(face)
+        let point = SCNCone(topRadius: 0.03, bottomRadius: 0.14, height: 0.24)
+        point.firstMaterial = disc.firstMaterial
+        let claw = SCNNode(geometry: point)
+        claw.simdEulerAngles = SIMD3(0, 0, .pi / 2)
+        claw.simdPosition = SIMD3(-0.33, 0.92, 0)
+        hammer.addChildNode(claw)
+    }
+
+    private func buildWrench() {
+        let steel = Self.material(Self.steel, roughness: 0.25, metal: 1)
+        let bar = SCNBox(width: 0.14, height: 1.0, length: 0.08, chamferRadius: 0.035)
+        bar.firstMaterial = steel
+        let shaft = SCNNode(geometry: bar)
+        shaft.simdPosition = SIMD3(0, 0.34, 0)
+        wrench.addChildNode(shaft)
+        // An open ring, like the jaw of a spanner.
+        let jaw = NSBezierPath()
+        jaw.appendArc(withCenter: .zero, radius: 0.24, startAngle: 125, endAngle: 55, clockwise: false)
+        jaw.line(to: NSPoint(x: 0.09, y: 0.02))
+        jaw.line(to: NSPoint(x: -0.09, y: 0.02))
+        jaw.close()
+        jaw.flatness = 0.005
+        let head = SCNShape(path: jaw, extrusionDepth: 0.12)
+        head.firstMaterial = steel
+        let top = SCNNode(geometry: head)
+        top.simdPosition = SIMD3(0, 0.94, 0)
+        wrench.addChildNode(top)
+    }
+
+    private static func material(_ color: NSColor, roughness: CGFloat, metal: CGFloat = 0) -> SCNMaterial {
         let material = SCNMaterial()
-        material.lightingModel = shine > 0 ? .blinn : .lambert
+        material.lightingModel = .physicallyBased
         material.diffuse.contents = color
-        material.specular.contents = NSColor(white: shine, alpha: 1)
-        material.shininess = 0.6
+        material.roughness.contents = NSNumber(value: Double(roughness))
+        material.metalness.contents = NSNumber(value: Double(metal))
         return material
     }
 
@@ -152,7 +264,7 @@ final class BoulderBotScene: SCNView {
             sources: [SCNGeometrySource(vertices: points), SCNGeometrySource(normals: normals), tint],
             elements: [SCNGeometryElement(indices: order, primitiveType: .triangles)]
         )
-        let stone = material(.white)
+        let stone = material(.white, roughness: 0.82)
         stone.isDoubleSided = true
         geometry.firstMaterial = stone
         return SCNNode(geometry: geometry)
@@ -200,23 +312,56 @@ final class BoulderBotScene: SCNView {
         let dx = Float(mouse.x - window.frame.midX)
         let dy = Float(mouse.y - window.frame.midY)
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = 0.25
+        SCNTransaction.animationDuration = 0.12
         figure.simdEulerAngles = SIMD3(-atan(dy / 500) * 0.35 + 0.06, atan(dx / 420) * 0.5, 0)
         SCNTransaction.commit()
     }
 
     private func blink() {
-        let close = SCNAction.customAction(duration: 0.18) { node, time in
-            let part = Float(time / 0.18)
+        let close = SCNAction.customAction(duration: 0.14) { node, time in
+            let part = Float(time / 0.14)
             node.simdScale.y = max(abs(part * 2 - 1), 0.08)
         }
         for eye in eyes { eye.runAction(close, forKey: "blink") }
     }
 
+    /// Something small now and then, so it never just stands there.
+    private func play() {
+        guard mood == .idle, window?.isVisible == true else { return }
+        switch Int.random(in: 0..<4) {
+        case 0:
+            hands[1].runAction(.repeat(Self.swing(), count: 3), forKey: "play")
+        case 1:
+            let spin = SCNAction.rotateBy(x: 0, y: .pi * 2, z: 0, duration: 0.5)
+            spin.timingMode = .easeInEaseOut
+            body.runAction(.group([spin, .sequence([.moveBy(x: 0, y: 0.32, z: 0, duration: 0.2),
+                                                    .moveBy(x: 0, y: -0.32, z: 0, duration: 0.2)])]), forKey: "play")
+        case 2:
+            hands[0].runAction(.repeat(.sequence([.moveBy(x: -0.08, y: 0.45, z: 0, duration: 0.14),
+                                                  .moveBy(x: 0.08, y: -0.45, z: 0, duration: 0.14)]), count: 3), forKey: "play")
+        default:
+            body.runAction(.sequence([.rotateBy(x: 0, y: 0, z: 0.16, duration: 0.14), .rotateBy(x: 0, y: 0, z: -0.32, duration: 0.22),
+                                      .rotateBy(x: 0, y: 0, z: 0.16, duration: 0.14)]), forKey: "play")
+        }
+    }
+
+    /// One blow with the tool: back, down hard, and up again.
+    private static func swing() -> SCNAction {
+        let back = SCNAction.rotateBy(x: -0.35, y: 0, z: -0.15, duration: 0.13)
+        let down = SCNAction.rotateBy(x: 1.15, y: 0, z: 0.30, duration: 0.08)
+        down.timingMode = .easeIn
+        let up = SCNAction.rotateBy(x: -0.80, y: 0, z: -0.15, duration: 0.15)
+        up.timingMode = .easeOut
+        return .sequence([back, down, up])
+    }
+
     private func moodChanged() {
+        body.removeAction(forKey: "play")
         body.removeAction(forKey: "mood")
         for (index, hand) in hands.enumerated() {
             hand.removeAction(forKey: "wave")
+            hand.removeAction(forKey: "play")
+            hand.simdEulerAngles = SIMD3(0, 0, 0)
             hand.simdPosition = Self.handHome(index)
         }
         SCNTransaction.begin()
@@ -230,19 +375,22 @@ final class BoulderBotScene: SCNView {
         let move: SCNAction
         switch mood {
         case .idle:
-            move = Self.bounce(0.05, 1.6)
+            move = Self.bounce(0.06, 0.7)
         case .listening:
-            move = .sequence([.rotateTo(x: 0, y: 0, z: 0.12, duration: 0.5), .rotateTo(x: 0, y: 0, z: 0.05, duration: 0.7)])
+            move = .sequence([.rotateTo(x: 0, y: 0, z: 0.12, duration: 0.28), .rotateTo(x: 0, y: 0, z: 0.05, duration: 0.35)])
         case .thinking:
-            move = .sequence([.rotateTo(x: 0, y: 0, z: 0.14, duration: 0.45), .rotateTo(x: 0, y: 0, z: -0.14, duration: 0.45)])
+            move = .sequence([.rotateTo(x: 0, y: 0, z: 0.14, duration: 0.26), .rotateTo(x: 0, y: 0, z: -0.14, duration: 0.26)])
         case .speaking:
-            move = Self.bounce(0.09, 0.24)
+            move = Self.bounce(0.09, 0.15)
         case .happy:
-            move = Self.bounce(0.30, 0.2)
-            hands.last?.runAction(.repeat(.sequence([.moveBy(x: 0.05, y: 0.5, z: 0, duration: 0.18),
-                                                     .moveBy(x: -0.05, y: -0.5, z: 0, duration: 0.18)]), count: 4), forKey: "wave")
+            move = Self.bounce(0.32, 0.15)
+            hands.first?.runAction(.repeat(.sequence([.moveBy(x: -0.05, y: 0.5, z: 0, duration: 0.12),
+                                                     .moveBy(x: 0.05, y: -0.5, z: 0, duration: 0.12)]), count: 6), forKey: "wave")
+        case .working:
+            move = Self.bounce(0.05, 0.18)
+            hands[1].runAction(.repeatForever(.sequence([Self.swing(), .wait(duration: 0.12)])), forKey: "wave")
         }
-        let settle = SCNAction.group([.move(to: SCNVector3Zero, duration: 0.15), .rotateTo(x: 0, y: 0, z: 0, duration: 0.15)])
+        let settle = SCNAction.group([.move(to: SCNVector3Zero, duration: 0.1), .rotateTo(x: 0, y: 0, z: 0, duration: 0.1)])
         body.runAction(.sequence([settle, .repeatForever(move)]), forKey: "mood")
     }
 
