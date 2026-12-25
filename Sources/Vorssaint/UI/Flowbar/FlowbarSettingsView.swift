@@ -95,21 +95,22 @@ struct FlowbarSettingsView: View {
                             ForEach(speech.accentNames, id: \.self) { accent in
                                 Section(accent) {
                                     ForEach(speech.voices.filter { $0.accent == accent }) { voice in
-                                        Text("\(voice.name), \(accent)").tag(voice.id)
+                                        Text("\(accent): \(voice.name)").tag(voice.id)
                                     }
                                 }
                             }
                         }
                         .labelsHidden()
-                        .frame(maxWidth: 220)
-                        Button("Hear it") { speech.say("Hello, I'm Boulder. This is how I sound.") }.controlSize(.small)
+                        .frame(maxWidth: 260)
+                        Button("Hear it") { speech.say(BoulderSpeech.sample) }.controlSize(.small)
                     }
                     HStack {
                         label("Speed")
                         Slider(value: $speech.speed, in: 0.3...0.65).controlSize(.small)
                     }
                     Toggle("Don't speak", isOn: $speech.isMuted)
-                    caption("More natural voices are free in System Settings, Accessibility, Spoken Content, System Voice, Manage Voices.")
+                    caption(speech.note ?? "“Studio” voices come from Gemini and sound the most human, but a free key covers only about 10 replies a day, and what is said goes to Google. “Natural” ones run on your Mac without a limit.")
+                    Button("Get natural Mac voices…") { BoulderSpeech.openVoiceDownloads() }.controlSize(.small)
                 }
 
                 section("Notch and panel") {
@@ -182,6 +183,7 @@ struct FlowbarSettingsView: View {
             .font(.system(size: 11))
             .padding(FlowerStyle.pad)
         }
+        .task { await speech.loadStudioVoices() }
         .task { if settings.localEngine == .ollama && settings.localEnabled { await ai.loadModels(for: .local) } }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
             guard dock.isVisible else { return }
@@ -193,7 +195,7 @@ struct FlowbarSettingsView: View {
     @ViewBuilder
     private var heyBoulder: some View {
         Toggle("Listen for “Hey Boulder”", isOn: $wake.isOn)
-        caption(wake.problem ?? "Say “Hey Boulder, close this tab”. The microphone stays on, so your Mac shows its orange dot. Speech is recognized on your Mac.")
+        caption(wake.problem ?? "Say “Hey Boulder, close this tab”. While it works or talks, just say “stop”. The microphone stays on, so your Mac shows its orange dot. Speech is recognized on your Mac.")
         if wake.isOn {
             caption(wake.isListening ? "Listening now. Last heard: \(wake.lastWords.isEmpty ? "nothing yet" : wake.lastWords)" : "Resting for a moment.")
         }

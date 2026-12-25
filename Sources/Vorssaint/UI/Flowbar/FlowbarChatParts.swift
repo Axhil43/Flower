@@ -11,6 +11,7 @@ struct FlowerComposer: View {
 
     @ObservedObject private var ai = FlowbarAIService.shared
     @ObservedObject private var voice = FlowbarVoice.shared
+    @ObservedObject private var talk = BoulderTalk.shared
     @ObservedObject private var settings = FlowbarSettings.shared
     @FocusState private var focused: Bool
 
@@ -53,6 +54,12 @@ struct FlowerComposer: View {
                 }
                 FlowerModelMenu()
                 Spacer(minLength: 4)
+                if talk.phase != .off { BoulderVoiceMenu() }
+                FlowerIconButton(symbol: talk.phase == .off ? "waveform.circle" : "waveform.circle.fill",
+                                 help: talk.phase == .off ? "Voice mode: talk back and forth" : "End voice mode, or say “stop”",
+                                 active: talk.phase != .off) {
+                    if talk.phase == .off { talk.start() } else { BoulderStop.everything() }
+                }
                 FlowerIconButton(symbol: voice.isListening ? "waveform" : "mic",
                                  help: voice.isListening ? "Stop listening" : "Speak your message",
                                  active: voice.isListening) {

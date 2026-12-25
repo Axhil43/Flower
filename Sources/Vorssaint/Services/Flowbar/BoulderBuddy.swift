@@ -178,9 +178,9 @@ final class BoulderTalk: ObservableObject {
         problem = nil
         said = ""
         guard FlowbarSettings.shared.hasKey(for: provider) else {
-            problem = "Connect an AI in Settings first."
-            return
+            return fail("Connect an AI in Settings first.")
         }
+        BoulderSpeech.shared.stop()
         listen()
     }
 
@@ -231,16 +231,21 @@ final class BoulderTalk: ObservableObject {
         if voice.isListening { microphoneRan = true }
         if let trouble = voice.problem {
             fail(trouble)
+        } else if quiet > 0.6, BoulderStop.isWhole(heard) {
+            BoulderStop.everything()
         } else if !heard.isEmpty, quiet > 1.7 || !voice.isListening {
             ask()
         } else if heard.isEmpty, quiet > 25 || (microphoneRan && !voice.isListening) {
-            fail("I didn't hear anything. Press the button to try again.")
+            fail("I didn't hear anything. Start it again when you want to talk.")
         }
     }
 
     private func fail(_ text: String) {
         stop()
         problem = text
+        if BoulderBuddy.shared.card != .voice {
+            BoulderBuddy.shared.notify("Voice mode ended", text, isGood: false) {}
+        }
     }
 
     private func ask() {

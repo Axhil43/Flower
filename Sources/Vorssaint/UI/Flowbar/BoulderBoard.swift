@@ -288,9 +288,7 @@ struct BoulderVoiceMenu: View {
                 Menu(accent) {
                     ForEach(speech.voices.filter { $0.accent == accent }) { voice in
                         Button {
-                            speech.voiceID = voice.id
-                            speech.isMuted = false
-                            speech.say("Hello, I'm Boulder. This is how I sound.")
+                            speech.choose(voice)
                         } label: {
                             if voice.id == speech.voiceID { Label(voice.name, systemImage: "checkmark") } else { Text(voice.name) }
                         }
@@ -298,6 +296,7 @@ struct BoulderVoiceMenu: View {
                 }
             }
             Divider()
+            Button("Get more natural Mac voices…") { BoulderSpeech.openVoiceDownloads() }
             Button("Slower") { speech.speed = max(speech.speed - 0.05, 0.3) }
             Button("Faster") { speech.speed = min(speech.speed + 0.05, 0.65) }
         } label: {

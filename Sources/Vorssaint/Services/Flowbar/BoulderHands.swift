@@ -126,6 +126,8 @@ final class BoulderHands: ObservableObject {
         let title: String
         let text: String
         let isGood: Bool
+        /// The user ended it, so there is nothing to tell.
+        var isQuiet = false
     }
 
     @MainActor
@@ -141,6 +143,7 @@ final class BoulderHands: ObservableObject {
         FlowbarMiniBot.shared.setClickThrough(false)
         for process in described { BoulderEyes.setPageReading(false, in: process) }
         described = []
+        guard !outcome.isQuiet else { return }
         tell(outcome.title, outcome.text, isGood: outcome.isGood)
         if spoken { BoulderSpeech.shared.say(outcome.text) }
     }
@@ -181,6 +184,8 @@ final class BoulderHands: ObservableObject {
     ask: "text" says what you need from the user, such as signing in or a choice only they can make. This ends your turn.
     done: "text" says in one sentence what was done or why it could not be.
 
+    Add "last": true to the step that finishes the goal, such as closing the tab when that was the end of it. The job then ends without another look.
+
     Rules:
     - Do only what the user asked for, nothing extra. When it is done, say done at once.
     - Look at the new picture to see whether your last step worked. If the same step failed twice, try another way or use ask.
@@ -215,6 +220,8 @@ final class BoulderHands: ObservableObject {
     private func work(_ goal: String) async -> Outcome {
         var done: [String] = []
         var confusions = 0
+        var before = ""
+        var repeats = 0
         try? await Task.sleep(nanoseconds: 400_000_000)
         for _ in 0..<Self.maximumSteps {
             guard !Task.isCancelled else { return stopped }
@@ -261,12 +268,24 @@ final class BoulderHands: ObservableObject {
             default: break
             }
             let result = await perform(step, elements: elements, area: area, app: front)
+            guard !Task.isCancelled else { return stopped }
+            let worked = ["pressed", "typed", "opened", "scrolled"].contains { result.hasPrefix($0) }
+            if worked, step.row["last"] as? Bool == true {
+                return Outcome(title: "Done", text: "That's done.", isGood: true)
+            }
+            // The same step over and over means the job is over or stuck.
+            let mark = "\(step.kind) \(step.row["id"] ?? "") \(step.row["x"] ?? "") \(step.row["y"] ?? "") \(step.row["keys"] ?? "") \(step.text)"
+            repeats = mark == before && !["scroll", "wait"].contains(step.kind) ? repeats + 1 : 0
+            before = mark
+            if repeats >= 2 {
+                return Outcome(title: "I stopped", text: "I kept doing the same thing. Tell me what's left.", isGood: false)
+            }
             done.append("- \(step.say.isEmpty ? step.kind : step.say): \(result)")
         }
         return Outcome(title: "I stopped", text: "That took too many steps. Tell me the next part and I'll go on.", isGood: false)
     }
 
-    private var stopped: Outcome { Outcome(title: "Stopped", text: "I left everything as it is.", isGood: false) }
+    private var stopped: Outcome { Outcome(title: "Stopped", text: "", isGood: false, isQuiet: true) }
 
     private func ask(_ provider: FlowbarAIProvider, _ prompt: String, _ picture: Data) async throws -> String {
         let image = picture.base64EncodedString()

@@ -15,9 +15,10 @@ The notch widens while Boulder listens, talks or works, and knocks when somethin
 Off until you turn it on, with the ear button in the panel or in Settings, Talk and draw. Then say "Hey Boulder, close this tab", in one go or after the pop sound.
 
 - The microphone stays on while it is switched on. Speech is recognized on your Mac; a request is handled only after the name.
-- While it works, "Hey Boulder, stop" ends the job, and a new request replaces it.
+- While it works or talks, a plain "stop", "never mind" or "that's enough" ends everything. A new request replaces the job. If its own sentence contains the word, say it again a moment later.
 - Not reacting? Settings, Talk and draw shows whether it listens and the last words it heard.
-- It rests while Boulder talks, while the screen is locked and after the panic key.
+- "Hey Boulder, voice mode" starts a conversation without the name; the button in the message box does too. "Stop" or "thank you" ends it.
+- It rests while the screen is locked and after the panic key.
 - Opening and closing tabs, and opening the apps and sites in the Apps tab, work without an AI. Everything else needs one that can see.
 - Loud music makes it hard to hear you. Holding Control always works.
 
@@ -28,7 +29,9 @@ Hold **Control** or **Fn**, talk, and draw on the screen if you like. Let go:
 - A question gets a lesson. Boulder talks, frames the parts on your screen and writes on a whiteboard at the side, where you can draw too.
 - A task gets done, see below.
 
-It needs Accessibility, Microphone, Speech Recognition and Screen Recording. One picture of the screen goes to the AI for each question. Key and voice (American, British and others your Mac has) are under Settings, Talk and draw.
+It needs Accessibility, Microphone, Speech Recognition and Screen Recording. One picture of the screen goes to the AI for each question. Key and voice are under Settings, Talk and draw.
+
+**Voices**: "studio" ones come from Gemini and need its key. A free key covers about 10 replies a day, then the Mac's voice steps in; what is said goes to Google. "Natural" ones are free Premium voices that run on your Mac without a limit; get them with the button there.
 
 ## Boulder uses your Mac
 

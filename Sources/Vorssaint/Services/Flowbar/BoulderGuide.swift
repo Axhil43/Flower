@@ -84,7 +84,7 @@ final class BoulderGuide: ObservableObject {
             return
         }
         cancelHold()
-        guard phase == .off, key != .off, !BoulderHands.shared.isWorking else { return }
+        guard phase == .off, key != .off else { return }
         let isTalkKey = (flags == .control && key != .function) || (flags == .function && key != .control)
         guard isTalkKey else { return }
         heldKey = flags
@@ -106,6 +106,8 @@ final class BoulderGuide: ObservableObject {
         guard let screen = BoulderEyes.screenUnderPointer else { return }
         round += 1
         let current = round
+        // A new request ends the job under way.
+        BoulderHands.shared.stop()
         BoulderTalk.shared.stop()
         BoulderSpeech.shared.stop()
         FlowbarVoice.shared.stop()
@@ -133,6 +135,10 @@ final class BoulderGuide: ObservableObject {
             guard let self, self.round == current, self.phase == .thinking else { return }
             FlowbarVoice.shared.stop()
             let hasInk = self.ink?.hasDrawing == true
+            if !hasInk, BoulderStop.isWhole(self.heard) {
+                BoulderStop.everything()
+                return
+            }
             guard !self.heard.isEmpty || hasInk else {
                 if let trouble = FlowbarVoice.shared.problem {
                     BoulderBuddy.shared.notify("I can't hear you", trouble, isGood: false) {}

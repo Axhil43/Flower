@@ -154,6 +154,7 @@ final class FlowbarSideDockController: ObservableObject {
         BoulderIsland.shared.start()
         BoulderGuide.shared.start()
         BoulderWake.shared.start()
+        if FlowbarSettings.shared.hasKey(for: .gemini) { Task { await BoulderSpeech.shared.loadStudioVoices() } }
         FlowbarServerHost.shared.startIfEnabled()
         introduce()
     }
