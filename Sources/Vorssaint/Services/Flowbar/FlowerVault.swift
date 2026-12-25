@@ -6,7 +6,7 @@ import Foundation
 
 /// End-to-end encryption for messages. Every member has a private key that
 /// stays in their keychain. Direct messages are locked with a key only the two
-/// people can work out. Channels share a key that the owner's Flower makes and
+/// people can work out. Channels share a key that the owner's Boulder makes and
 /// hands to each member, locked for that member. The server only ever holds
 /// locked text.
 struct FlowerVault {
@@ -179,8 +179,8 @@ struct FlowerVault {
         let room = self.room(name)
         guard let current = name.hasPrefix("@") ? room.keys.first : room.keys.last else {
             throw Failure(errorDescription: name.hasPrefix("@")
-                ? "They need to open the newest Flower once before you can write to them."
-                : "This channel opens once the owner's Flower has been online. Try again in a moment.")
+                ? "They need to open the newest Boulder once before you can write to them."
+                : "This channel opens once the owner's Boulder has been online. Try again in a moment.")
         }
         let sealedImage = try image.map { try Self.seal($0, with: current.key, id: current.id, for: room.name + "|image") }
         let payload = Payload(text: text, role: role, from: publicKey, image: sealedImage.map(Self.digest))
@@ -191,7 +191,7 @@ struct FlowerVault {
 
     // MARK: - Channel keys
 
-    /// Opens the channel keys the owner's Flower locked for this member.
+    /// Opens the channel keys the owner's Boulder locked for this member.
     mutating func collect(_ wraps: [FlowbarServerClient.WrappedKey]) {
         guard let ownerID else { return }
         let owners = ownerID == myID ? [publicKey] : Ledger.load().pins[ownerID] ?? []

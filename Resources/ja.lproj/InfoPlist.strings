@@ -25,3 +25,4 @@
 
 /* macOS Speech Recognition permission prompt. */
 "NSSpeechRecognitionUsageDescription" = "VorssaintはFlowerのマイクボタンを押したときに話した内容をテキストに変換します。お使いの言語をこのMacで認識できない場合、音声はAppleに送信されます。";
+"NSRemindersFullAccessUsageDescription" = "リマインダーを提案するボタンを押すと、Boulder がリマインダーを追加します。";

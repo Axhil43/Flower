@@ -397,18 +397,18 @@ enum SettingsFeatureTests {
             renamePattern: MediaImageRenamePattern("{name}-{index}"))
         // MARK: Settings backup
 
-        suite.expect(SettingsBackupSupport.command(in: ["Flower", "--export-settings", "out.plist"])
+        suite.expect(SettingsBackupSupport.command(in: ["Boulder", "--export-settings", "out.plist"])
                 == .export(path: "out.plist")
-                && SettingsBackupSupport.command(in: ["Flower", "--import-settings", "./-in.plist"])
+                && SettingsBackupSupport.command(in: ["Boulder", "--import-settings", "./-in.plist"])
                 == .import(path: "./-in.plist"),
                "the backup flags take the file that follows them")
-        suite.expect(SettingsBackupSupport.command(in: ["Flower", "--import-settings"])
+        suite.expect(SettingsBackupSupport.command(in: ["Boulder", "--import-settings"])
                 == .missingFile(flag: "--import-settings")
-                && SettingsBackupSupport.command(in: ["Flower", "--export-settings", "--selftest"])
+                && SettingsBackupSupport.command(in: ["Boulder", "--export-settings", "--selftest"])
                 == .missingFile(flag: "--export-settings"),
                "a backup flag without a file is reported rather than treated as one")
-        suite.expect(SettingsBackupSupport.command(in: ["Flower"]) == nil
-                && SettingsBackupSupport.command(in: ["Flower", "--selftest"]) == nil,
+        suite.expect(SettingsBackupSupport.command(in: ["Boulder"]) == nil
+                && SettingsBackupSupport.command(in: ["Boulder", "--selftest"]) == nil,
                "a normal launch is not a backup command")
 
         for flags in [
@@ -416,16 +416,16 @@ enum SettingsFeatureTests {
             ["--export-settings", "--import-settings", "backup.plist"],
             ["--export-settings", "one.plist", "--export-settings", "two.plist"],
         ] {
-            suite.expect(SettingsBackupSupport.command(in: ["Flower"] + flags) == .conflictingFlags,
+            suite.expect(SettingsBackupSupport.command(in: ["Boulder"] + flags) == .conflictingFlags,
                          "conflicting or repeated backup flags cannot choose an operation")
         }
         for arguments in [
-            ["Flower", "--export-settings", "--uninstall"],
-            ["Flower", "--export-settings", "--mouse-acceleration-cleanup"],
-            ["Flower", "--export-settings", "--super-key-mapping-cleanup", "capsLock"],
-            ["Flower", "--selftest", "--import-settings"],
-            ["Flower", "--import-settings", "--export-settings", "backup.plist"],
-            ["Flower", "--export-settings", "backup.plist"],
+            ["Boulder", "--export-settings", "--uninstall"],
+            ["Boulder", "--export-settings", "--mouse-acceleration-cleanup"],
+            ["Boulder", "--export-settings", "--super-key-mapping-cleanup", "capsLock"],
+            ["Boulder", "--selftest", "--import-settings"],
+            ["Boulder", "--import-settings", "--export-settings", "backup.plist"],
+            ["Boulder", "--export-settings", "backup.plist"],
         ] {
             CommandDispatchHost.CommandLine.arguments = arguments
             CommandDispatchHost.SettingsBackup.commands = []
@@ -434,7 +434,7 @@ enum SettingsFeatureTests {
                          == [SettingsBackupSupport.command(in: arguments)!],
                          "the production entry point dispatches backup mode before other modes")
         }
-        CommandDispatchHost.CommandLine.arguments = ["Flower", "--super-key-mapping-cleanup", "capsLock"]
+        CommandDispatchHost.CommandLine.arguments = ["Boulder", "--super-key-mapping-cleanup", "capsLock"]
         CommandDispatchHost.SettingsBackup.commands = []
         CommandDispatchHost.run()
         suite.expect(CommandDispatchHost.SettingsBackup.commands.isEmpty,

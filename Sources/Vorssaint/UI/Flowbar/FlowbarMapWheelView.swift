@@ -31,7 +31,7 @@ struct FlowbarMapWheelView: View {
             MapNode(
                 id: "claude",
                 title: "Claude",
-                subtitle: settings.hasKey(for: .claude) ? "API Ready · \(settings.claudeModel)" : "Add Anthropic API key in API tab",
+                subtitle: settings.hasKey(for: .claude) ? "API Ready · \(settings.claudeModel)" : "Add Anthropic API key in Settings",
                 angleDeg: -90,
                 color: FlowbarAIProvider.claude.accentColor,
                 iconName: "FlowbarClaude",
@@ -42,7 +42,7 @@ struct FlowbarMapWheelView: View {
             MapNode(
                 id: "gpt",
                 title: "GPT",
-                subtitle: settings.hasKey(for: .gpt) ? "API Ready · \(settings.openAIModel)" : "Add OpenAI API key in API tab",
+                subtitle: settings.hasKey(for: .gpt) ? "API Ready · \(settings.openAIModel)" : "Add OpenAI API key in Settings",
                 angleDeg: -38,
                 color: FlowbarAIProvider.gpt.accentColor,
                 iconName: "FlowbarChatGPT",
@@ -53,7 +53,7 @@ struct FlowbarMapWheelView: View {
             MapNode(
                 id: "gemini",
                 title: "Gemini",
-                subtitle: settings.hasKey(for: .gemini) ? "API Ready · \(settings.geminiModel)" : "Add Google Gemini key in API tab",
+                subtitle: settings.hasKey(for: .gemini) ? "API Ready · \(settings.geminiModel)" : "Add Google Gemini key in Settings",
                 angleDeg: 14,
                 color: FlowbarAIProvider.gemini.accentColor,
                 iconName: "FlowbarGemini",
@@ -96,7 +96,7 @@ struct FlowbarMapWheelView: View {
             ),
             MapNode(
                 id: "tutors",
-                title: "Tutors",
+                title: "Agents",
                 subtitle: "\(settings.allTutors.count) specialized AI agents & coaches",
                 angleDeg: 222,
                 color: Color(red: 0.68, green: 0.42, blue: 0.98),

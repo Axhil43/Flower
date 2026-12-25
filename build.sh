@@ -43,14 +43,14 @@ for arg in "$@"; do
 done
 
 if (( DEV )); then
-    APP_NAME="Flower"
+    APP_NAME="Boulder"
     EXECUTABLE="FlowerDeveloper"
     APP_BUNDLE_ID="com.axhil43.flower.dev"
     BUILD_VARIANT_FLAGS=(-D VORSSAINT_DEVELOPMENT)
     APP_OPTIMIZATION_FLAGS=(-Onone)
     BUILD_CONFIGURATION="debug"
 else
-    APP_NAME="Flower"
+    APP_NAME="Boulder"
     EXECUTABLE="Flower"
     APP_BUNDLE_ID="com.axhil43.flower"
     BUILD_VARIANT_FLAGS=()
@@ -1033,6 +1033,17 @@ if (( INSTALL )); then
             KEPT="/Applications/$APP_NAME old $(date '+%Y-%m-%d %H%M%S').app"
             mv "$INSTALL_DEST" "$KEPT"
             echo "  kept a different app of the same name as: $KEPT"
+        fi
+    fi
+    # The app used to be called Flower. Two copies with one identifier confuse
+    # macOS, so our own old one goes to the Trash.
+    OLD_COPY="/Applications/Flower.app"
+    if [[ -d "$OLD_COPY" ]]; then
+        OLD_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OLD_COPY/Contents/Info.plist" 2>/dev/null || true)"
+        if [[ "$OLD_ID" == "$APP_BUNDLE_ID" ]]; then
+            mv "$OLD_COPY" "$HOME/.Trash/Flower $(date '+%Y-%m-%d %H%M%S').app" \
+                && echo "  moved the old Flower.app to the Trash" \
+                || echo "  could not move the old Flower.app; delete it yourself"
         fi
     fi
     rm -rf "$INSTALL_DEST"

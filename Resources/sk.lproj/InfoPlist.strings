@@ -1,27 +1,28 @@
 /* macOS Automation permission prompt. */
-"NSAppleEventsUsageDescription" = "Flower používa Automatizáciu na presúvanie súborov, presun položiek do Koša, otváranie vyžiadaných príkazov a na ovládanie prehrávania vo vašich mediálnych aplikáciách.";
+"NSAppleEventsUsageDescription" = "Boulder používa Automatizáciu na presúvanie súborov, presun položiek do Koša, otváranie vyžiadaných príkazov a na ovládanie prehrávania vo vašich mediálnych aplikáciách.";
 
 /* macOS Screen & System Audio Recording permission prompt. */
-"NSAudioCaptureUsageDescription" = "Flower používa zvuk aplikácií pre mixér hlasitosti a hudobné stĺpce Dynamic Island. Sami rozhodujete, či zvuk Macu zahrniete do zvukovej nahrávky alebo záznamu obrazovky, prehráte ho cez AirPlay alebo budete zdieľať nahrávku.";
+"NSAudioCaptureUsageDescription" = "Boulder používa zvuk aplikácií pre mixér hlasitosti a hudobné stĺpce Dynamic Island. Sami rozhodujete, či zvuk Macu zahrniete do zvukovej nahrávky alebo záznamu obrazovky, prehráte ho cez AirPlay alebo budete zdieľať nahrávku.";
 
 /* macOS Bluetooth permission prompt. */
-"NSBluetoothAlwaysUsageDescription" = "Flower používa Bluetooth len na načítanie stavu batérie pripojeného príslušenstva. Nič neopustí váš Mac.";
+"NSBluetoothAlwaysUsageDescription" = "Boulder používa Bluetooth len na načítanie stavu batérie pripojeného príslušenstva. Nič neopustí váš Mac.";
 
 /* macOS Microphone permission prompt. */
-"NSMicrophoneUsageDescription" = "Flower používa mikrofón iba vtedy, keď ho zapnete pri nahrávaní zvuku alebo obrazovky. Sami rozhodujete, či budete nahrávku zdieľať. Pri vytvorení dočasného odkazu sa odošle video so zvukom, ktorý ste v ňom ponechali.";
+"NSMicrophoneUsageDescription" = "Boulder používa mikrofón iba vtedy, keď ho zapnete pri nahrávaní zvuku alebo obrazovky. Sami rozhodujete, či budete nahrávku zdieľať. Pri vytvorení dočasného odkazu sa odošle video so zvukom, ktorý ste v ňom ponechali.";
 
 /* macOS Camera permission prompt. */
-"NSCameraUsageDescription" = "Flower zobrazuje vašu kameru len v okne náhľadu, ktoré otvoríte, aby ste pred hovorom videli, ako vyzeráte. Nič sa nenahráva a nič neopustí váš Mac.";
+"NSCameraUsageDescription" = "Boulder zobrazuje vašu kameru len v okne náhľadu, ktoré otvoríte, aby ste pred hovorom videli, ako vyzeráte. Nič sa nenahráva a nič neopustí váš Mac.";
 
 /* macOS Downloads folder permission prompt. */
-"NSDownloadsFolderUsageDescription" = "Flower kontroluje lokálne metadáta v priečinku Stiahnuté, aby preveril, usporiadal alebo presunul do Koša len potvrdené súbory z WhatsAppu, ktoré vyberiete. Čistenie tiež hľadá zabudnuté snímky obrazovky, ak ich sem ukladáte.";
+"NSDownloadsFolderUsageDescription" = "Boulder kontroluje lokálne metadáta v priečinku Stiahnuté, aby preveril, usporiadal alebo presunul do Koša len potvrdené súbory z WhatsAppu, ktoré vyberiete. Čistenie tiež hľadá zabudnuté snímky obrazovky, ak ich sem ukladáte.";
 
 /* macOS user-selected organizer destination prompts. */
-"NSDesktopFolderUsageDescription" = "Flower usporadúva potvrdené stiahnuté súbory z WhatsAppu do cieľového priečinka, ktorý výslovne vyberiete. Čistenie tiež hľadá zabudnuté snímky obrazovky, ak ich sem ukladáte.";
-"NSDocumentsFolderUsageDescription" = "Flower usporadúva potvrdené stiahnuté súbory z WhatsAppu do cieľového priečinka, ktorý výslovne vyberiete. Čistenie tiež hľadá zabudnuté snímky obrazovky, ak ich sem ukladáte.";
-"NSNetworkVolumesUsageDescription" = "Flower usporadúva potvrdené stiahnuté súbory z WhatsAppu do cieľového priečinka, ktorý výslovne vyberiete. Čistenie tiež hľadá zabudnuté snímky obrazovky, ak ich sem ukladáte.";
-"NSRemovableVolumesUsageDescription" = "Flower usporadúva potvrdené stiahnuté súbory z WhatsAppu do cieľového priečinka, ktorý výslovne vyberiete. Čistenie tiež hľadá zabudnuté snímky obrazovky, ak ich sem ukladáte.";
+"NSDesktopFolderUsageDescription" = "Boulder usporadúva potvrdené stiahnuté súbory z WhatsAppu do cieľového priečinka, ktorý výslovne vyberiete. Čistenie tiež hľadá zabudnuté snímky obrazovky, ak ich sem ukladáte.";
+"NSDocumentsFolderUsageDescription" = "Boulder usporadúva potvrdené stiahnuté súbory z WhatsAppu do cieľového priečinka, ktorý výslovne vyberiete. Čistenie tiež hľadá zabudnuté snímky obrazovky, ak ich sem ukladáte.";
+"NSNetworkVolumesUsageDescription" = "Boulder usporadúva potvrdené stiahnuté súbory z WhatsAppu do cieľového priečinka, ktorý výslovne vyberiete. Čistenie tiež hľadá zabudnuté snímky obrazovky, ak ich sem ukladáte.";
+"NSRemovableVolumesUsageDescription" = "Boulder usporadúva potvrdené stiahnuté súbory z WhatsAppu do cieľového priečinka, ktorý výslovne vyberiete. Čistenie tiež hľadá zabudnuté snímky obrazovky, ak ich sem ukladáte.";
 "NSCalendarsFullAccessUsageDescription" = "Zobrazte svoje nadchádzajúce udalosti v hornej časti obrazovky. Udalosti kalendára ostávajú na tomto Macu.";
 
 /* macOS Speech Recognition permission prompt. */
-"NSSpeechRecognitionUsageDescription" = "Flower prevádza na text to, čo poviete po stlačení tlačidla mikrofónu vo Flower. Ak sa váš jazyk nedá rozpoznať na tomto Macu, zvuk dostane Apple.";
+"NSSpeechRecognitionUsageDescription" = "Boulder prevádza na text to, čo poviete po stlačení tlačidla mikrofónu vo Boulder. Ak sa váš jazyk nedá rozpoznať na tomto Macu, zvuk dostane Apple.";
+"NSRemindersFullAccessUsageDescription" = "Boulder pridá pripomienku, keď stlačíte tlačidlo, ktoré ju ponúka.";

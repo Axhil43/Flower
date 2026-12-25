@@ -23,7 +23,7 @@ import AppKit
 /// the old-name case to a rename and comparing canonical paths everywhere else.
 enum BundleMigration {
     private static let oldName = "Vorssaint Utils.app"
-    private static let newName = "Flower.app"
+    private static let newName = "Boulder.app"
 
     /// Returns true when the app is about to quit and relaunch under the new
     /// name; the caller should then skip the rest of startup.

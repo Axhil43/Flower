@@ -2183,32 +2183,32 @@ enum RepositoryFeatureTests {
         suite.expect(SecureInputSupport.holder(isEnabled: true,
                                          read: .holder(secureInputOwnPid),
                                          ownPid: secureInputOwnPid,
-                                         runningApp: { pid in ("Flower", pid) },
+                                         runningApp: { pid in ("Boulder", pid) },
                                          isProcessAlive: { _ in
                                              secureInputOwnLivenessChecks += 1
                                              return true
                                          }) == .unknown,
-               "Flower recorded as the active app is never named as holding secure input")
+               "Boulder recorded as the active app is never named as holding secure input")
         suite.expect(secureInputOwnLivenessChecks == 0,
-               "naming Flower is refused before any liveness check")
+               "naming Boulder is refused before any liveness check")
         suite.expect(SecureInputSupport.holder(isEnabled: true,
                                          read: .holder(5555),
                                          ownPid: secureInputOwnPid,
-                                         runningApp: { _ in ("Flower", secureInputOwnPid) },
+                                         runningApp: { _ in ("Boulder", secureInputOwnPid) },
                                          isProcessAlive: { _ in true }) == .unknown,
-               "a recorded helper owned by Flower is not named either")
+               "a recorded helper owned by Boulder is not named either")
         suite.expect(SecureInputSupport.holder(isEnabled: true,
                                          read: .holder(secureInputOwnPid),
                                          ownPid: secureInputOwnPid,
                                          runningApp: { _ in nil },
                                          isProcessAlive: { _ in true }) == .unknown,
-               "Flower recorded while it is not a regular app is never sent to log out")
+               "Boulder recorded while it is not a regular app is never sent to log out")
         suite.expect(SecureInputSupport.holder(isEnabled: true,
                                          read: .holder(4242),
                                          ownPid: secureInputOwnPid,
-                                         runningApp: { pid in ("Flower", pid) },
+                                         runningApp: { pid in ("Boulder", pid) },
                                          isProcessAlive: { _ in true })
-                   == .app(name: "Flower", pid: 4242),
+                   == .app(name: "Boulder", pid: 4242),
                "another copy of the app is told apart from this one by pid, not by name")
         // The rule above protects the row only if the monitor passes this
         // process, and the harness does not compile `SecureInputMonitor`.
@@ -2218,7 +2218,7 @@ enum RepositoryFeatureTests {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
         suite.expect(secureInputMonitorCode.contains("ownPid: getpid(),"),
-               "the secure input monitor passes its own pid, so the row never names Flower")
+               "the secure input monitor passes its own pid, so the row never names Boulder")
 
         var secureInputUnavailableLookups = 0
         var secureInputUnavailableLivenessChecks = 0

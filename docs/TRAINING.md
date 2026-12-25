@@ -1,8 +1,8 @@
 # Train your own tutor
 
-The short way is in the app: Settings, Flower chatbot, Set up, then Train. The steps below are for training a different or larger model.
+The short way is in the app: Settings, Boulder chatbot, Set up, then Train. The steps below are for training a different or larger model.
 
-You adapt a small open model with examples, then run it in Ollama. The notebook does the training on Google's computers, not on your Mac. Nobody has run these exact steps end to end for Flower yet, so expect to adjust something.
+You adapt a small open model with examples, then run it in Ollama. The notebook does the training on Google's computers, not on your Mac. Nobody has run these exact steps end to end for Boulder yet, so expect to adjust something.
 
 ## 1. Get the data
 
@@ -11,7 +11,7 @@ You adapt a small open model with examples, then run it in Ollama. The notebook 
 
 This downloads 2,262 tutoring conversations by real teachers (MathDial, middle school math) and writes `flower_tutor.jsonl`.
 
-Better still, add your own. In Flower, press the graduation cap under answers from Flower AI and correct them. Export them in Settings, then:
+Better still, add your own. In Boulder, press the graduation cap under answers from Boulder AI and correct them. Export them in Settings, then:
 
     python3 prepare_data.py ~/Downloads/flower-training.jsonl
 
@@ -28,13 +28,13 @@ Do not add answers from Claude, GPT or Gemini without checking that their terms 
 
 5. Run the cells from top to bottom. In the GGUF part, turn on one option only, `q4_k_m`, and download the `.gguf` file.
 
-## 3. Use it in Flower
+## 3. Use it in Boulder
 
 Put the `.gguf` file in a folder with a text file called `Modelfile` holding the one the notebook printed, with its FROM line pointing to your file. Then:
 
     ollama create flower-tutor -f Modelfile
 
-In Flower's Settings, turn on "Use a local model" and enter `flower-tutor`.
+In Boulder's Settings, turn on "Use a local model" and enter `flower-tutor`.
 
 ## 4. Check it
 

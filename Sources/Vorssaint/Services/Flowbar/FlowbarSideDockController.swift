@@ -49,10 +49,11 @@ enum FlowbarShortcut: UInt32, CaseIterable {
     case clearDimming
     case lock
     case panic
+    case toggleToo
 
     var keyCode: Int {
         switch self {
-        case .toggle: return kVK_ANSI_S
+        case .toggle, .toggleToo: return kVK_ANSI_S
         case .annotate: return kVK_ANSI_A
         case .dimMore: return kVK_ANSI_RightBracket
         case .dimLess: return kVK_ANSI_LeftBracket
@@ -67,6 +68,7 @@ enum FlowbarShortcut: UInt32, CaseIterable {
     var modifiers: UInt32 {
         switch self {
         case .toggle, .annotate, .panic: return UInt32(optionKey | cmdKey)
+        case .toggleToo: return UInt32(controlKey | optionKey)
         default: return UInt32(controlKey | optionKey | cmdKey)
         }
     }
@@ -82,12 +84,13 @@ enum FlowbarShortcut: UInt32, CaseIterable {
         case .clearDimming: return "⌃⌥⌘0"
         case .lock: return "⌃⌥⌘L"
         case .panic: return "⌥⌘`"
+        case .toggleToo: return "⌃⌥S"
         }
     }
 
     var title: String {
         switch self {
-        case .toggle: return "Show or hide the panel"
+        case .toggle, .toggleToo: return "Show or hide the panel"
         case .annotate: return "Annotate the screen"
         case .dimMore: return "Dim the screen more"
         case .dimLess: return "Dim the screen less"
@@ -95,7 +98,7 @@ enum FlowbarShortcut: UInt32, CaseIterable {
         case .darker: return "Display brightness down"
         case .clearDimming: return "Turn off all dimming"
         case .lock: return "Lock your messages"
-        case .panic: return "Panic: hide Flower and lock messages"
+        case .panic: return "Panic: hide Boulder and lock messages"
         }
     }
 }
@@ -214,7 +217,7 @@ final class FlowbarSideDockController: ObservableObject {
         FlowbarDCServerStore.shared.panelDidHide()
     }
 
-    /// Takes everything of Flower's off the screen at once, without animation.
+    /// Takes everything of Boulder's off the screen at once, without animation.
     /// The bot comes back the next time the panel is opened.
     func panic() {
         panicCount += 1
@@ -228,6 +231,8 @@ final class FlowbarSideDockController: ObservableObject {
         FlowbarMiniBot.shared.closePopup()
         FlowbarMiniBot.shared.setHidden(true)
         FlowerSnow.shared.setRunning(false)
+        BoulderBuddy.shared.closeAll()
+        BoulderWatch.shared.stopAll()
         FlowbarVoice.shared.stop()
         FlowbarTutorEngine.shared.clear()
         FlowbarScreenAnnotator.shared.close()
@@ -469,7 +474,7 @@ final class FlowbarSideDockController: ObservableObject {
 
     private func perform(_ shortcut: FlowbarShortcut) {
         switch shortcut {
-        case .toggle: toggle()
+        case .toggle, .toggleToo: toggle()
         case .annotate: run(.annotate)
         case .dimMore: run(.dim(.up))
         case .dimLess: run(.dim(.down))

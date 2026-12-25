@@ -129,7 +129,7 @@ enum ScreenshotFeatureTests {
         let protectedScreenshotWindows: Set<CGWindowID> = [12, 99]
         suite.expect(Defaults.registeredDefaults[DefaultsKey.screenshotHideVorssaintWindows]
                 as? Bool == true,
-               "screenshots hide Flower windows by default")
+               "screenshots hide Boulder windows by default")
         suite.expect(SettingsBackupSupport.exportKeys().contains(
             DefaultsKey.screenshotHideVorssaintWindows),
                "the screenshot window visibility preference travels in backups")
@@ -158,7 +158,7 @@ enum ScreenshotFeatureTests {
                 contentWindowIDs: contentWindows,
                 honoursVisibilityPreference: true)
         ) == workflowWindows,
-        "showing Flower windows leaves an editor and a pin in the capture")
+        "showing Boulder windows leaves an editor and a pin in the capture")
         suite.expect(ScreenshotCapturePolicy.canPickWindow(
             13,
             isOwnWindow: true,
@@ -167,19 +167,19 @@ enum ScreenshotFeatureTests {
                 workflowWindowIDs: workflowWindows,
                 contentWindowIDs: contentWindows,
                 honoursVisibilityPreference: true)
-        ), "a pinned capture can be picked while Flower windows are shown")
+        ), "a pinned capture can be picked while Boulder windows are shown")
         suite.expect(ScreenshotCapturePolicy.excludedWindowIDs(
             hideVorssaintWindows: true,
             ownWindowIDs: ownScreenshotWindows,
             protectedWindowIDs: protectedScreenshotWindows
         ) == ownScreenshotWindows,
-        "screenshot hiding Flower excludes every own window")
+        "screenshot hiding Boulder excludes every own window")
         suite.expect(ScreenshotCapturePolicy.excludedWindowIDs(
             hideVorssaintWindows: false,
             ownWindowIDs: ownScreenshotWindows,
             protectedWindowIDs: protectedScreenshotWindows
         ) == [12],
-        "screenshot keeps protected windows excluded while Flower is visible")
+        "screenshot keeps protected windows excluded while Boulder is visible")
         suite.expect(ScreenshotCapturePolicy.canPickWindow(
             7,
             isOwnWindow: false,
@@ -191,13 +191,13 @@ enum ScreenshotFeatureTests {
             isOwnWindow: true,
             hideVorssaintWindows: true,
             protectedWindowIDs: protectedScreenshotWindows
-        ), "screenshot cannot pick a Flower window while hiding them")
+        ), "screenshot cannot pick a Boulder window while hiding them")
         suite.expect(ScreenshotCapturePolicy.canPickWindow(
             11,
             isOwnWindow: true,
             hideVorssaintWindows: false,
             protectedWindowIDs: protectedScreenshotWindows
-        ), "screenshot can pick an ordinary Flower window when visible")
+        ), "screenshot can pick an ordinary Boulder window when visible")
         suite.expect(!ScreenshotCapturePolicy.canPickWindow(
             12,
             isOwnWindow: true,
@@ -1308,7 +1308,7 @@ enum ScreenshotFeatureTests {
                 && shownWindowPolicies[.screenshot]?.keepsContentWindowsOut == false
                 && shownWindowPolicies[.text]?.keepsContentWindowsOut == false
                 && shownWindowPolicies[.color]?.keepsContentWindowsOut == false,
-               "only recording keeps editors and pins out while Flower windows are shown")
+               "only recording keeps editors and pins out while Boulder windows are shown")
         suite.expect(shownWindowPolicies[.recording].map { recording in
             [ScreenCaptureTool.screenshot, .text, .color].allSatisfy { tool in
                 guard let other = shownWindowPolicies[tool] else { return false }
@@ -1330,7 +1330,7 @@ enum ScreenshotFeatureTests {
                 screenshotHideVorssaintWindows: true)
         }
         suite.expect(hiddenWindowPolicies.allSatisfy(\.keepsContentWindowsOut),
-               "hiding Flower windows keeps editors and pins out of every tool")
+               "hiding Boulder windows keeps editors and pins out of every tool")
         suite.expect(ScreenshotSupport.captureGuideIsVisible(pointerOnDisplay: true,
                                                        selectionInProgress: false,
                                                        capturePending: false)
@@ -3136,11 +3136,11 @@ enum ScreenshotFeatureTests {
                "backdrop style and presets register empty")
 
         // Watermark: the mark of your own that rides along every capture.
-        let textMark = ScreenshotSupport.WatermarkStyle(kind: .text, text: "  Flower  ",
+        let textMark = ScreenshotSupport.WatermarkStyle(kind: .text, text: "  Boulder  ",
                                                         color: "blue", anchor: .topLeading,
                                                         size: 0.5, opacity: 0.3, rotation: 30)
         let markRoundTrip = ScreenshotSupport.WatermarkStyle.decoded(textMark.encoded())
-        suite.expect(markRoundTrip == textMark.sanitized() && markRoundTrip.text == "Flower"
+        suite.expect(markRoundTrip == textMark.sanitized() && markRoundTrip.text == "Boulder"
                 && markRoundTrip.anchor == .topLeading && markRoundTrip.rotation == 30,
                "a watermark style round-trips through JSON, trimmed")
         suite.expect(ScreenshotSupport.WatermarkStyle.decoded(nil).kind == .none
@@ -4205,10 +4205,10 @@ enum ScreenshotFeatureTests {
 
         // Muting every microphone, not just the one the Mac is set to: an app
         // pointed at a device of its own has to go silent too.
-        suite.expect(MicMuteSupport.isOwnDevice(name: "Flower Mixer")
-                && MicMuteSupport.isOwnDevice(name: "Flower AirPlay")
-                && MicMuteSupport.isOwnDevice(name: "Flower Island Levels")
-                && MicMuteSupport.isOwnDevice(name: "Flower Recorder")
+        suite.expect(MicMuteSupport.isOwnDevice(name: "Boulder Mixer")
+                && MicMuteSupport.isOwnDevice(name: "Boulder AirPlay")
+                && MicMuteSupport.isOwnDevice(name: "Boulder Island Levels")
+                && MicMuteSupport.isOwnDevice(name: "Boulder Recorder")
                 && !MicMuteSupport.isOwnDevice(name: "MacBook Air Microphone"),
                "the mute skips the app's own aggregate devices and no other")
         suite.expect(!MicMuteSupport.shouldSaveVolume(nil)
@@ -4633,12 +4633,12 @@ enum ScreenshotFeatureTests {
                 hideVorssaintWindows: true, ownWindowIDs: ownWindows,
                 protectedWindowIDs: protected, islandWindowIDs: visible)
             suite.expect(hidden == ownWindows.subtracting(visible),
-                         "hiding Flower windows leaves the shown island in (capture tool: \(tool))")
+                         "hiding Boulder windows leaves the shown island in (capture tool: \(tool))")
             let kept = ScreenshotCapturePolicy.excludedWindowIDs(
                 hideVorssaintWindows: false, ownWindowIDs: ownWindows,
                 protectedWindowIDs: protected, islandWindowIDs: visible)
             suite.expect(kept == protected,
-                         "showing Flower windows still keeps the capture interface out (capture tool: \(tool))")
+                         "showing Boulder windows still keeps the capture interface out (capture tool: \(tool))")
         }
         // Watch reads an area and must never see the island, whatever the preference says.
         suite.expect(ScreenshotCapturePolicy.excludedWindowIDs(

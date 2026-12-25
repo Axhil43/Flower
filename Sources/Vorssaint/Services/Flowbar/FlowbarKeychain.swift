@@ -10,7 +10,7 @@ enum FlowbarKeychain {
         (Bundle.main.bundleIdentifier ?? "flower") + ".flowbar"
     }
 
-    /// Where these secrets were before the app was called Flower.
+    /// Where these secrets were before the app was called Boulder.
     private static let oldService = "com.vorssaint.utils.dev.flowbar"
 
     private static func query(_ account: String, service: String = FlowbarKeychain.service) -> [String: Any] {

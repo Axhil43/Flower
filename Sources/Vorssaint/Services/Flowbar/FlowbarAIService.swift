@@ -95,8 +95,9 @@ final class FlowbarAIService: ObservableObject {
         append(FlowbarChatMessage(role: "user", senderName: "You", provider: provider, text: trimmed,
                                   attachmentBase64PNG: image, agentName: tutor.name), to: provider)
 
+        // Boulder AI is left out of the group when it would only repeat another member.
         let asked = provider == .group
-            ? FlowbarAIProvider.models.filter { settings.hasKey(for: $0) }
+            ? FlowbarAIProvider.models.filter { settings.hasKey(for: $0) && settings.service(behind: $0) == $0 }
             : [provider].filter { settings.hasKey(for: $0) }
         guard !asked.isEmpty else {
             append(FlowbarChatMessage(
@@ -118,6 +119,7 @@ final class FlowbarAIService: ObservableObject {
             statusLine = nil
             if chatIDs[provider] == conversation {
                 FlowbarChatHistory.shared.save(id: conversation, provider: provider, messages: messages(for: provider))
+                if !Task.isCancelled { announceAnswer(from: provider) }
             }
         }
 
@@ -157,33 +159,56 @@ final class FlowbarAIService: ObservableObject {
         append(FlowbarChatMessage(role: "assistant", senderName: "Summary", provider: .group, text: synthesis), to: .group)
     }
 
+    /// Lets the desktop character say that an answer is there, unless the user
+    /// is looking at it or hearing it.
+    private func announceAnswer(from provider: FlowbarAIProvider) {
+        let dock = FlowbarSideDockController.shared
+        let isWatching = (dock.isVisible && dock.selectedTab == .chat) || FlowbarMiniBot.shared.isPopupOpen
+        guard !isWatching, BoulderTalk.shared.phase == .off, let last = messages(for: provider).last, last.role != "user" else { return }
+        BoulderBuddy.shared.notify(last.role == "assistant" ? "\(provider.displayName) answered" : "That did not work", last.text,
+                                   isGood: last.role == "assistant") {
+            FlowbarAIService.shared.activeProvider = provider
+            dock.show(tab: .chat)
+        }
+    }
+
     /// Asks one model and shows its answer in `feed` as it arrives.
     @MainActor
     private func answer(from model: FlowbarAIProvider, in feed: FlowbarAIProvider, conversation: UUID, prompt: String,
                         tutor: FlowbarTutorAgent, image: String?, history: [Turn]) async -> String? {
         let settings = FlowbarSettings.shared
         let id = UUID()
+        let service = settings.service(behind: model)
+        let powered = model == .local ? settings.boulderRoute : nil
         let show: TextHandler = { [weak self] text in
             // A new chat may have replaced this one in the meantime.
             guard let self, self.chatIDs[feed] == conversation else { return }
             if feed != .group { self.statusLine = nil }
             var list = self.messagesByProvider[feed] ?? []
+            let (words, actions) = BoulderPlugins.shared.split(text)
             if let index = list.firstIndex(where: { $0.id == id }) {
-                list[index].text = text
+                list[index].text = words
+                if list[index].actions?.count ?? 0 != actions.count { list[index].actions = actions }
             } else {
                 list.append(FlowbarChatMessage(id: id, role: "assistant", senderName: model.displayName,
-                                               provider: model, text: text, agentName: tutor.name))
+                                               provider: model, text: words, agentName: tutor.name,
+                                               actions: actions.isEmpty ? nil : actions, poweredBy: powered?.label))
             }
             self.messagesByProvider[feed] = list
         }
         var system = tutor.systemPrompt
         if settings.fastAnswers { system += " Keep it short: a few sentences unless more is asked for." }
+        // Too much for the small trained model, and several models would each offer the same.
+        if feed != .group, powered != .trained, powered != .apple {
+            await BoulderPlugins.shared.loadShortcuts()
+            system += BoulderPlugins.shared.instructions
+        }
         do {
             let reply: String
             do {
                 reply = try await query(model, prompt: prompt, system: system, image: image, history: history,
                                         fast: settings.fastAnswers, search: settings.webSearch, onText: show)
-            } catch FlowbarAIError.httpError(_, let code, _) where model == .gemini
+            } catch FlowbarAIError.httpError(_, let code, _) where service == .gemini
                         && [429, 500, 503].contains(code) && settings.geminiModel != Self.quickGeminiModel {
                 statusLine = "That Gemini model is busy or over its limit. Trying \(Self.quickGeminiModel)…"
                 reply = try await query(model, prompt: prompt, system: system, image: image, history: history,
@@ -191,7 +216,7 @@ final class FlowbarAIService: ObservableObject {
                                         geminiModel: Self.quickGeminiModel, onText: show)
             }
             show(reply)
-            return reply
+            return BoulderPlugins.shared.split(reply).text
         } catch {
             // Pressing Stop is not an error; what has arrived stays.
             guard !Task.isCancelled, chatIDs[feed] == conversation else { return nil }
@@ -242,6 +267,39 @@ final class FlowbarAIService: ObservableObject {
         chatIDs[chat.provider] = chat.id
         messagesByProvider[chat.provider] = chat.messages
         activeProvider = chat.provider
+        if let name = chat.messages.last(where: { $0.agentName != nil })?.agentName,
+           let agent = FlowbarSettings.shared.allTutors.first(where: { $0.name == name }) {
+            activeTutor = agent
+        }
+    }
+
+    /// Opens a new chat with an agent, on the AI chosen for it. What was open
+    /// stays in the side chats.
+    func begin(with agent: FlowbarTutorAgent) {
+        activeTutor = agent
+        activeProvider = FlowbarSettings.shared.provider(for: agent)
+        if !messages(for: activeProvider).isEmpty { clear(provider: activeProvider) }
+    }
+
+    /// Opens a new chat with a built-in agent and asks something right away.
+    func begin(_ agentName: String, asking question: String) {
+        guard !isBusy, let agent = FlowbarTutorAgent.builtIn.first(where: { $0.name == agentName }) else { return }
+        begin(with: agent)
+        let target = activeProvider
+        running = Task { await send(prompt: question, to: target) }
+    }
+
+    func delete(_ chat: FlowbarSavedChat) {
+        if chatIDs[chat.provider] == chat.id {
+            if runningProvider == chat.provider { stop() }
+            chatIDs[chat.provider] = nil
+            messagesByProvider[chat.provider] = []
+        }
+        FlowbarChatHistory.shared.remove(chat.id)
+    }
+
+    func isOpen(_ chat: FlowbarSavedChat) -> Bool {
+        activeProvider == chat.provider && chatIDs[chat.provider] == chat.id
     }
 
     /// Forgets every chat, including the ones on screen.
@@ -256,8 +314,10 @@ final class FlowbarAIService: ObservableObject {
     /// not wait for that.
     func warmUp() {
         let settings = FlowbarSettings.shared
-        guard activeProvider == .local, settings.hasKey(for: .local), !isBusy else { return }
-        if settings.localEngine == .trained {
+        guard activeProvider == .local, !isBusy else { return }
+        let route = settings.boulderRoute
+        guard route == .trained || route == .ollama else { return }
+        if route == .trained {
             Task { _ = try? await FlowerLocalAI.shared.trainedAddress() }
             return
         }
@@ -314,6 +374,20 @@ final class FlowbarAIService: ObservableObject {
                         fast: FlowbarSettings.shared.fastAnswers)
     }
 
+    /// The next reply in a conversation kept elsewhere, used by Boulder Code.
+    /// The last turn is the user's.
+    func converse(_ provider: FlowbarAIProvider, system: String, turns: [(role: String, text: String)]) async throws -> String {
+        guard let last = turns.last else { return "" }
+        let history = turns.dropLast().map { Turn(role: $0.role, text: $0.text) }
+        do {
+            return try await query(provider, prompt: last.text, system: system, image: nil, history: history)
+        } catch FlowbarAIError.httpError(_, let code, _) where [429, 500, 503].contains(code) {
+            // Free plans allow only so many questions a minute.
+            try await Task.sleep(nanoseconds: 20_000_000_000)
+            return try await query(provider, prompt: last.text, system: system, image: nil, history: history)
+        }
+    }
+
     /// Sends a question and returns the whole answer. `onText` gets everything
     /// received so far, several times a second.
     private func query(
@@ -328,6 +402,28 @@ final class FlowbarAIService: ObservableObject {
         onText: TextHandler? = nil
     ) async throws -> String {
         let settings = FlowbarSettings.shared
+        if provider == .local {
+            switch settings.boulderRoute {
+            case .online(let real):
+                let persona = "You are Boulder AI, the assistant in the Mac app Boulder. You run on \(real.displayName); say so if asked.\n\n"
+                return try await query(real, prompt: prompt, system: persona + system, image: image, history: history,
+                                       fast: fast, search: search && real.canSearchWeb, geminiModel: geminiModel, onText: onText)
+            case .apple:
+                var words = ""
+                if let image {
+                    let read = await FlowerLocalAI.words(in: image)
+                    words = "\n\nText in the attached picture:\n" + read
+                }
+                let past = history.suffix(6).map { "\($0.role == "user" ? "User" : "You"): \($0.text)" }
+                return try await BoulderAppleModel.answer(
+                    prompt: (past + ["User: " + prompt + words]).joined(separator: "\n\n"), system: system
+                )
+            case .missing:
+                throw FlowbarAIError.badResponse("Boulder AI needs one connected AI. Gemini and Groq have free keys: open Settings.")
+            case .trained, .ollama:
+                break
+            }
+        }
         let auth = try headers(for: provider)
         var messages: [[String: Any]] = history.map { ["role": $0.role, "content": $0.text] }
 
@@ -342,7 +438,7 @@ final class FlowbarAIService: ObservableObject {
             }
             content.append(["type": "text", "text": prompt])
             messages.append(["role": "user", "content": content])
-            var body: [String: Any] = ["model": settings.claudeModel, "max_tokens": 4096, "system": system,
+            var body: [String: Any] = ["model": settings.claudeModel, "max_tokens": 8192, "system": system,
                                        "messages": messages, "stream": true]
             if search {
                 body["tools"] = [["type": "web_search_20250305", "name": "web_search", "max_uses": 3] as [String: Any]]
@@ -400,7 +496,7 @@ final class FlowbarAIService: ObservableObject {
             }
             return links.isEmpty ? answer : answer + "\n\nSources: " + links.prefix(5).joined(separator: " · ")
 
-        case .local where settings.localEngine == .trained:
+        case .local where settings.boulderRoute == .trained:
             let address = try await FlowerLocalAI.shared.trainedAddress()
             var question = prompt
             if let image {
@@ -413,7 +509,7 @@ final class FlowbarAIService: ObservableObject {
             return try await stream(
                 address + "/chat/completions", headers: [:],
                 body: ["model": "default_model", "stream": true, "messages": [first] + messages + [turn]],
-                provider: "Flower AI", onText: onText, piece: Self.chatPiece
+                provider: "Boulder AI", onText: onText, piece: Self.chatPiece
             )
 
         case .local:
@@ -424,7 +520,7 @@ final class FlowbarAIService: ObservableObject {
                 "\(Self.localServer)/api/chat", headers: auth,
                 body: ["model": settings.localModel, "stream": true, "keep_alive": "30m",
                        "messages": [first] + messages + [turn]],
-                provider: "Flower AI", onText: onText
+                provider: "Boulder AI", onText: onText
             ) { event in
                 (event["message"] as? [String: Any])?["content"] as? String
             }

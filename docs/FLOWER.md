@@ -1,9 +1,9 @@
-# Flower side panel
+# Boulder side panel
 
 ## Build and open
 
     ./build.sh --dev --install
-    open -a /Applications/Flower.app
+    open -a /Applications/Boulder.app
 
 ## Shortcuts
 
@@ -24,9 +24,9 @@ Brightness needs Display brightness switched on in Settings.
 ## Team server
 
 1. Install [Tailscale](https://tailscale.com) and sign in. It gives your Mac an `https://` address.
-2. In Flower, open Messages, People, and press **Start** under "Start my own private server".
-3. Build Flower once more. From now on, copies built on your Mac know your server.
-4. Under **Members**, press **Copy Flower for a friend** and give them the zip. They open it once with System Settings, Privacy & Security, **Open Anyway**.
+2. In Boulder, open Messages, People, and press **Start** under "Start my own private server".
+3. Build Boulder once more. From now on, copies built on your Mac know your server.
+4. Under **Members**, press **Copy Boulder for a friend** and give them the zip. They open it once with System Settings, Privacy & Security, **Open Anyway**.
 5. Your friend opens Messages and creates a username.
 6. Press **Let in** when the name appears. Or press **Add friend** first and type the `@username` you agreed on; whoever signs up with it comes straight in.
 
@@ -35,7 +35,7 @@ invite link** makes a link that works once, for 24 hours. Your server's address
 and sign-up key are put in the app, not in this repository, so give your copy
 only to people you trust.
 
-The server runs while Flower is open and your Mac is awake. **Members** removes
+The server runs while Boulder is open and your Mac is awake. **Members** removes
 people. The address is reachable from the internet, but a stranger gets nothing
 without an invite and your approval.
 
@@ -50,15 +50,42 @@ To run it without the app, use `Server/start-server.sh`, and `invite`,
 - Messages between people are end-to-end encrypted, see below.
 - A Discord webhook, if you set one, copies posts outside all of this.
 
+## Boulder AI
+
+- Works as soon as one AI is connected, with nothing to download. It uses the free ones first and shows which one answered. On macOS 26 with Apple Intelligence it works without a key.
+- **Agents**: eleven built in, plus your own. Each can use its own AI.
+- **Side chats**: the button at the top left of the chat lists agents and earlier chats, with search.
+- **Notes**: write them, or press the note button under an answer. Summarize, Quiz me and Flashcards send that note to the AI.
+- **Plugins** (Apps, Plugins): open apps, search websites, save notes, set reminders, change the screen mode, run your Shortcuts. The AI only offers a button; nothing happens until you press it.
+- Corrections of answers that came from a company's AI stay out of training files.
+
+## The desktop character
+
+Point at it for its buttons, click it for a small chat, drag it anywhere.
+
+- **Draft** keeps what you write until you send it. **Improve** rewrites it as a clearer prompt, and Copy takes it to another app.
+- **Voice** listens until you pause, answers aloud and listens again. It uses My AI if you set one up, otherwise Boulder AI.
+- **Watch** looks at a window every two seconds and tells you when its work is done, such as another AI's answer or a render. With "Let the AI check the picture" on, pictures of that window go to the AI named there, each time it goes quiet or every two minutes while it keeps moving. Otherwise nothing leaves your Mac. The window can be covered, but not minimized, and a browser tab needs its own window.
+- It tells you when an answer or Boulder Code is ready while the panel is closed.
+
+## Boulder Code
+
+Choose a project folder, then say what to build or fix. It reads, searches, writes and edits files in that folder, and runs commands.
+
+- Every change and command waits for your yes. "Edit without asking" covers files, never commands.
+- Its file tools cannot leave the folder, and skip files that usually hold keys, such as `.env`. **A command you approve runs with your full rights and can reach outside the folder**, so read it first.
+- "Undo" puts back the files it wrote. It does not undo what a command did.
+- What it reads goes to the AI named under the message box.
+
 ## Encrypted messages
 
-- Each member's Flower makes a private key that stays in their keychain. Direct messages can be opened only by the two people in them.
-- Channels share a key that the owner's Flower makes and hands to each approved member. It changes when someone is removed. New members can read earlier channel messages, and get in once the owner's Flower has been unlocked on Messages.
+- Each member's Boulder makes a private key that stays in their keychain. Direct messages can be opened only by the two people in them.
+- Channels share a key that the owner's Boulder makes and hands to each approved member. It changes when someone is removed. New members can read earlier channel messages, and get in once the owner's Boulder has been unlocked on Messages.
 - The server refuses unencrypted messages and stores only locked text and pictures. It still sees usernames, channel names, who writes to whom, and when.
-- The lock button in a chat shows a code. Read it to each other once; if it matches, nobody is in between. Flower warns and stops sending if someone's key changes.
+- The lock button in a chat shows a code. Read it to each other once; if it matches, nobody is in between. Boulder warns and stops sending if someone's key changes.
 - Losing the key, for example with a new Mac, means older messages cannot be opened there.
 - Messages from before encryption are marked "Not encrypted". The owner can erase them under **Members**.
-- Everyone needs this version. Give friends a new copy with **Copy Flower for a friend**.
+- Everyone needs this version. Give friends a new copy with **Copy Boulder for a friend**.
 - The encryption uses Apple's CryptoKit (Curve25519, HKDF, AES-GCM), but this design has not been checked by an outside expert.
 
 ## Snow and lights
@@ -70,29 +97,29 @@ Snow falls inside the panel and lies along the bottom of the white area. Scroll 
 - **Teach tab** or `/explain your question`: takes one screenshot, sends it to the chosen model, lists the steps, frames the matching spot on screen and writes notes on the whiteboard. Framing is the model's estimate and can be off.
 - **Mini bot**: click the floating flower for a small chat you can type or speak into. Drag it to move it; turn it off in Settings.
 - **Modes**: `/focus`, `/study`, `/night`, or the buttons under the panel. `/clear` turns dimming off.
-- **Flower AI**: free and on your Mac. Settings, Flower chatbot, offers the small model trained for Flower (press **Set up**) or any [Ollama](https://ollama.com) model (press **Download and use**).
+- **Boulder AI**: free and on your Mac. Settings, Boulder chatbot, offers the small model trained for Boulder (press **Set up**) or any [Ollama](https://ollama.com) model (press **Download and use**).
 
 The screen tutor is an original implementation inspired by the idea behind [Clicky](https://github.com/farzaa/clicky); no Clicky code is used.
 
 ## Your own AI
 
 - **Teach it**: press the graduation cap under an answer from any AI, correct it and press Teach. Each tutor gets its last 4 corrections along with every question.
-- **Train it**: Settings, Flower chatbot, **Train** adds your corrections of Flower AI and My AI to its training, on your Mac. See [FlowerModel](../FlowerModel/README.md).
-- **Train another model**: Settings, Teach your AI, Export saves the corrections of Flower AI and My AI as a `.jsonl` file for a fine-tuning tool.
-- **Attach it**: import the trained model into Ollama with `ollama create` and enter its name under Flower AI, or enter the address of an OpenAI-compatible server under My AI.
+- **Train it**: Settings, Boulder chatbot, **Train** adds your corrections of Boulder AI and My AI to its training, on your Mac. See [FlowerModel](../FlowerModel/README.md).
+- **Train another model**: Settings, Teach your AI, Export saves the corrections of Boulder AI and My AI as a `.jsonl` file for a fine-tuning tool.
+- **Attach it**: import the trained model into Ollama with `ollama create` and enter its name under Boulder AI, or enter the address of an OpenAI-compatible server under My AI.
 
 Check each provider's terms before training a model on answers from Claude, GPT or Gemini.
 
 ## Tools, notch tiles and direct messages
 
 - **Tools tab**: calculator, unit converter, world clock and a screen light for video calls. Commands: `/calc`, `/convert`, `/clock`, `/light`.
-- **Notch gallery**: Flower's AI, tools and app shortcuts come after the built-in sections. App shortcuts open the app or its website; they do not read your accounts.
+- **Notch gallery**: Boulder's AI, tools and app shortcuts come after the built-in sections. App shortcuts open the app or its website; they do not read your accounts.
 - **Direct messages**: every approved member of a team server appears as `@name`. Only the two of you can read those messages.
 
 ## Messages
 
 - Everyone picks a unique `@username` when they join. Press the pencil, type `@username` and start chatting; `#name` makes a channel for everyone.
-- **Panic**: ⌥⌘` hides everything of Flower's at once and locks your messages. Press ⌥⌘S to come back.
+- **Panic**: ⌥⌘` hides everything of Boulder's at once and locks your messages. Press ⌥⌘S to come back.
 - Update `flower_server.py` on the server before using usernames and previews.
 
 ## Speed, Groq and recording

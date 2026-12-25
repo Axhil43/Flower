@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Builds training data for Flower's study tutor.
+"""Builds training data for Boulder's study tutor.
 
   python3 prepare_data.py                            MathDial only
   python3 prepare_data.py ~/Downloads/flower-training.jsonl

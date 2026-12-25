@@ -3637,7 +3637,7 @@ final class CommandBarService: ObservableObject {
                                     styleMask: [.borderless, .nonactivatingPanel],
                                     backing: .buffered,
                                     defer: false)
-        panel.title = "Flower"
+        panel.title = "Boulder"
         panel.isReleasedWhenClosed = false
         panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false

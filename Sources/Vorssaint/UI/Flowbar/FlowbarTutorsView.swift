@@ -11,16 +11,16 @@ struct FlowbarTutorsView: View {
     @State private var newName = ""
     @State private var newRole = ""
     @State private var newPrompt = ""
-    @State private var newProvider: FlowbarAIProvider = .group
+    @State private var newProvider: FlowbarAIProvider = .local
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Personalized AI Tutors & Agents")
+                        Text("Your agents")
                             .font(.system(size: 12.5, weight: .bold))
-                        Text("Click any bot to launch it inside your preferred model or the R&D Group.")
+                        Text("Each one can use its own AI. Boulder AI works right away.")
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                     }
@@ -28,7 +28,7 @@ struct FlowbarTutorsView: View {
                     Button {
                         withAnimation { showingCreator.toggle() }
                     } label: {
-                        Label(showingCreator ? "Cancel" : "New Bot", systemImage: showingCreator ? "xmark" : "plus")
+                        Label(showingCreator ? "Cancel" : "New agent", systemImage: showingCreator ? "xmark" : "plus")
                             .font(.system(size: 10, weight: .semibold))
                     }
                     .buttonStyle(.borderedProminent)
@@ -37,7 +37,7 @@ struct FlowbarTutorsView: View {
 
                 if showingCreator {
                     VStack(alignment: .leading, spacing: 6) {
-                        TextField("Bot name (e.g. AP Human Geo Coach)", text: $newName)
+                        TextField("Name, such as AP Human Geo Coach", text: $newName)
                             .textFieldStyle(.roundedBorder)
                             .controlSize(.small)
                         TextField("Short role", text: $newRole)
@@ -56,7 +56,7 @@ struct FlowbarTutorsView: View {
                             .controlSize(.small)
                         HStack {
                             Spacer()
-                            Button("Save Bot") {
+                            Button("Save agent") {
                                 let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
                                 guard !name.isEmpty else { return }
                                 let agent = FlowbarTutorAgent(
@@ -110,9 +110,20 @@ struct FlowbarTutorsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Use") {
-                            ai.activeTutor = tutor
-                            ai.activeProvider = tutor.defaultProvider
+                        Menu {
+                            ForEach([FlowbarAIProvider.local, .gemini, .claude, .gpt, .grok, .groq, .custom, .group]) { choice in
+                                Button(settings.hasKey(for: choice) ? choice.displayName : "\(choice.displayName) (not set up)") {
+                                    settings.agentModels[tutor.id.uuidString] = choice.rawValue
+                                }
+                            }
+                        } label: {
+                            Text(settings.provider(for: tutor).displayName).font(.system(size: 10.5))
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .help("Which AI this agent uses")
+                        Button("Chat") {
+                            ai.begin(with: tutor)
                             dock.selectedTab = .chat
                         }
                         .buttonStyle(.bordered)

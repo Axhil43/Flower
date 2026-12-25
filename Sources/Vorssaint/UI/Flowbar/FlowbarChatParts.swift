@@ -46,7 +46,7 @@ struct FlowerComposer: View {
                 FlowerIconButton(symbol: "camera.viewfinder", help: "Mark up the screen and attach it (⌥⌘A)") {
                     FlowbarSideDockController.shared.run(.annotate)
                 }
-                if ai.activeProvider.canSearchWeb {
+                if settings.service(behind: ai.activeProvider).canSearchWeb {
                     FlowerIconButton(symbol: "globe",
                                      help: settings.webSearch ? "Web search is on" : "Search the web for answers",
                                      active: settings.webSearch) { settings.webSearch.toggle() }
@@ -132,6 +132,7 @@ struct FlowerMessageRow: View {
     var teach: ((FlowbarChatMessage) -> Void)?
 
     @State private var copied = false
+    @State private var noted = false
 
     private var isUser: Bool { message.role == "user" }
 
@@ -142,6 +143,11 @@ struct FlowerMessageRow: View {
                     FlowerProviderMark(provider: message.provider, size: 15)
                     Text(message.senderName)
                         .font(.system(size: 11, weight: .semibold))
+                    if let service = message.poweredBy {
+                        Text("with \(service)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             if let encoded = message.attachmentBase64PNG,
@@ -169,6 +175,7 @@ struct FlowerMessageRow: View {
                     .foregroundStyle(message.role == "system" ? Color.secondary : Color.primary)
                     .textSelection(.enabled)
             }
+            ForEach(message.actions ?? []) { BoulderActionButton(action: $0) }
             if message.role == "assistant", !compact { actions }
         }
         .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
@@ -180,6 +187,11 @@ struct FlowerMessageRow: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(message.text, forType: .string)
                 copied = true
+            }
+            FlowerIconButton(symbol: noted ? "checkmark" : "note.text.badge.plus", help: "Save to Notes") {
+                let first = message.text.split(separator: "\n").first.map(String.init) ?? "Note"
+                BoulderNotes.shared.add(title: String(first.filter { $0 != "#" && $0 != "*" }.prefix(60)), text: message.text)
+                noted = true
             }
             FlowerIconButton(symbol: "paperplane", help: "Send to your messages") {
                 let channel: String
@@ -200,6 +212,33 @@ struct FlowerMessageRow: View {
             }
         }
         .padding(.leading, -7)
+    }
+}
+
+/// Something an answer offers to do. Pressing it does it.
+private struct BoulderActionButton: View {
+    let action: BoulderAction
+    @ObservedObject private var plugins = BoulderPlugins.shared
+
+    var body: some View {
+        let result = plugins.results[action.id]
+        Button { Task { await plugins.perform(action) } } label: {
+            HStack(spacing: 7) {
+                Image(systemName: action.symbol).foregroundStyle(FlowerStyle.accent)
+                Text(verbatim: action.label).lineLimit(3).multilineTextAlignment(.leading)
+                if let result {
+                    Text(verbatim: result).foregroundStyle(.secondary)
+                }
+            }
+            .font(.system(size: 11.5, weight: .medium))
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .background(FlowerStyle.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(result == "Working…")
+        .help(action.place ?? action.text)
     }
 }
 
@@ -236,7 +275,7 @@ struct FlowbarMiniChatView: View {
     var body: some View {
         VStack(spacing: 6) {
             HStack(spacing: 4) {
-                Text("Flower")
+                Text("Boulder")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 FlowerIconButton(symbol: "arrow.up.left.and.arrow.down.right", help: "Open the full chat") {

@@ -165,7 +165,7 @@ final class FinderCutPaste: ObservableObject {
             shouldStopTapThread = false
             pendingTapRestart = false
             let thread = Thread { [weak self] in self?.runEventTap() }
-            thread.name = "Flower File Shortcuts"
+            thread.name = "Boulder File Shortcuts"
             thread.qualityOfService = .userInteractive
             tapThread = thread
             return thread

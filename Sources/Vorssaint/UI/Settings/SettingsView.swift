@@ -962,7 +962,7 @@ struct SupportSettings: View {
                     Text("Built on Vorssaint")
                         .font(.title2.bold())
                         .multilineTextAlignment(.center)
-                    Text("Flower is an independent app made from the open source Vorssaint project. It is not made or endorsed by its author. If you like the tools underneath, this supports the person who wrote them.")
+                    Text("Boulder is an independent app made from the open source Vorssaint project. It is not made or endorsed by its author. If you like the tools underneath, this supports the person who wrote them.")
                         .font(.system(size: 13.5))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

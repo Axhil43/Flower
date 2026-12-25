@@ -2,14 +2,15 @@
 // Copyright (C) 2026 Flowbar 2 / Vorssaint
 
 import AppKit
+import Combine
 import SwiftUI
 
-/// The floating Flower character. A click opens a small chat beside it; it can
+/// The floating Boulder character. A click opens a small chat beside it; it can
 /// be dragged anywhere and stays where it was put.
 final class FlowbarMiniBot {
     static let shared = FlowbarMiniBot()
 
-    static let size: CGFloat = 68
+    static let size: CGFloat = 104
     private static let popupSize = NSSize(width: 348, height: 430)
     private static let positionKey = "flowbar2.miniBot.origin"
 
@@ -17,6 +18,8 @@ final class FlowbarMiniBot {
     private var popup: FlowbarDockPanel?
     private var popupWasOpen = false
     private var isHidden = false
+    var isPopupOpen: Bool { popup?.isVisible == true }
+    var isShown: Bool { bot != nil && !isHidden }
 
     private init() {
         NotificationCenter.default.addObserver(
@@ -24,6 +27,7 @@ final class FlowbarMiniBot {
         ) { [weak self] _ in
             guard let self, let bot = self.bot else { return }
             bot.setFrameOrigin(self.onScreen(bot.frame.origin))
+            BoulderBuddy.shared.follow(bot.frame)
             self.placePopup()
         }
     }
@@ -31,12 +35,18 @@ final class FlowbarMiniBot {
     func sync() {
         guard FlowbarSettings.shared.miniBotEnabled else {
             closePopup()
+            (bot?.contentView as? FlowbarMiniBotView)?.face.setRunning(false)
             bot?.orderOut(nil)
             bot?.close()
             bot = nil
+            BoulderBuddy.shared.closeAll()
             return
         }
-        if bot == nil { bot = makeBot() }
+        if bot == nil {
+            let fresh = makeBot()
+            bot = fresh
+            BoulderBuddy.shared.follow(fresh.frame)
+        }
         if !isHidden { bot?.orderFrontRegardless() }
     }
 
@@ -44,6 +54,8 @@ final class FlowbarMiniBot {
     func setHidden(_ hidden: Bool) {
         guard hidden != isHidden else { return }
         isHidden = hidden
+        (bot?.contentView as? FlowbarMiniBotView)?.face.setRunning(!hidden)
+        BoulderBuddy.shared.setHidden(hidden)
         if hidden {
             popupWasOpen = popup?.isVisible == true
             popup?.orderOut(nil)
@@ -62,6 +74,8 @@ final class FlowbarMiniBot {
 
     func openPopup() {
         guard bot != nil else { return }
+        // Both would want the same place.
+        BoulderBuddy.shared.closeAll()
         if popup == nil { popup = makePopup() }
         placePopup()
         popup?.orderFrontRegardless()
@@ -78,12 +92,14 @@ final class FlowbarMiniBot {
 
     fileprivate func moved(to origin: NSPoint) {
         bot?.setFrameOrigin(origin)
+        if let bot { BoulderBuddy.shared.follow(bot.frame) }
         placePopup()
     }
 
     fileprivate func finishedMoving() {
         guard let bot else { return }
         bot.setFrameOrigin(onScreen(bot.frame.origin))
+        BoulderBuddy.shared.follow(bot.frame)
         placePopup()
         UserDefaults.standard.set(NSStringFromPoint(bot.frame.origin), forKey: Self.positionKey)
     }
@@ -120,7 +136,7 @@ final class FlowbarMiniBot {
             styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false
         )
         configure(panel)
-        // The character draws its own shadow, which follows the moving petals.
+        // It would be redrawn for every frame the character moves.
         panel.hasShadow = false
         panel.contentView = FlowbarMiniBotView(frame: NSRect(x: 0, y: 0, width: Self.size, height: Self.size))
         return panel
@@ -152,37 +168,38 @@ final class FlowbarMiniBot {
     }
 }
 
-private struct FlowbarMiniBotFaceView: View {
-    @ObservedObject private var ai = FlowbarAIService.shared
-    @ObservedObject private var tutor = FlowbarTutorEngine.shared
-    @ObservedObject private var voice = FlowbarVoice.shared
-
-    var body: some View {
-        FlowerBotFace(
-            size: FlowbarMiniBot.size - 8,
-            mood: voice.isListening ? .listening : (ai.isBusy || tutor.isWorking ? .thinking : .idle)
-        )
-        .frame(width: FlowbarMiniBot.size, height: FlowbarMiniBot.size)
-    }
-}
-
 /// Tells a click from a drag, which SwiftUI gestures do poorly in a window
 /// that moves under the pointer.
 private final class FlowbarMiniBotView: NSView {
     private var startMouse = NSPoint.zero
     private var startOrigin = NSPoint.zero
     private var dragged = false
+    let face = BoulderBotScene(size: FlowbarMiniBot.size)
+    private var moods: [AnyCancellable] = []
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        let face = NSHostingView(rootView: FlowbarMiniBotFaceView())
-        face.frame = bounds
-        face.autoresizingMask = [.width, .height]
         addSubview(face)
-        toolTip = "Ask Flower. Drag to move."
+        face.setRunning(true)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+        // `objectWillChange` comes just before the change, hence the hop to the next turn.
+        let sources: [AnyPublisher<Void, Never>] = [
+            FlowbarAIService.shared.objectWillChange.eraseToAnyPublisher(),
+            FlowbarTutorEngine.shared.objectWillChange.eraseToAnyPublisher(),
+            FlowbarVoice.shared.objectWillChange.eraseToAnyPublisher(),
+            BoulderTalk.shared.objectWillChange.eraseToAnyPublisher(),
+            BoulderCode.shared.objectWillChange.eraseToAnyPublisher(),
+            BoulderBuddy.shared.objectWillChange.eraseToAnyPublisher()
+        ]
+        Publishers.MergeMany(sources)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.updateMood() }
+            .store(in: &moods)
+        toolTip = "Ask Boulder. Drag to move."
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Ask Flower")
+        setAccessibilityLabel("Ask Boulder")
     }
 
     @available(*, unavailable)
@@ -191,6 +208,23 @@ private final class FlowbarMiniBotView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         super.hitTest(point) == nil ? nil : self
     }
+
+    private func updateMood() {
+        if BoulderBuddy.shared.isHappy {
+            face.mood = .happy
+        } else if BoulderTalk.shared.phase == .speaking {
+            face.mood = .speaking
+        } else if FlowbarVoice.shared.isListening {
+            face.mood = .listening
+        } else if FlowbarAIService.shared.isBusy || FlowbarTutorEngine.shared.isWorking || BoulderCode.shared.isWorking {
+            face.mood = .thinking
+        } else {
+            face.mood = .idle
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) { BoulderBuddy.shared.pointer(isOver: true) }
+    override func mouseExited(with event: NSEvent) { BoulderBuddy.shared.pointer(isOver: false) }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 

@@ -586,7 +586,7 @@ private enum FlowerSnowArt {
     private static func blue(_ alpha: CGFloat) -> CGColor { color(0.62, 0.77, 0.92, alpha) }
 }
 
-/// Little lights along the top edge of Flower, twinkling in turns.
+/// Little lights along the top edge of Boulder, twinkling in turns.
 struct FlowerGarland: View {
     private static let colors: [Color] = [
         Color(red: 1.0, green: 0.38, blue: 0.36), Color(red: 1.0, green: 0.82, blue: 0.30),

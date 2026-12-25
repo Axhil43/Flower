@@ -19,7 +19,7 @@ enum ScreenshotClipboardTests {
     }
 
     final class Pasteboard {
-        let contents = AppKit.NSPasteboard(name: .init("Flower.ScreenshotClipboardTests.\(UUID().uuidString)"))
+        let contents = AppKit.NSPasteboard(name: .init("Boulder.ScreenshotClipboardTests.\(UUID().uuidString)"))
         var acceptsWrites = true
         var beforeCount: (() -> Void)?
         var changeCount: Int {

@@ -158,7 +158,7 @@ struct FlowbarDCServerView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Start my own private server")
                 .font(.system(size: 14, weight: .semibold))
-            Text("It runs on this Mac while Flower is open. You decide who gets in.")
+            Text("It runs on this Mac while Boulder is open. You decide who gets in.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
             HStack(spacing: 6) {
@@ -257,7 +257,7 @@ struct FlowbarDCServerView: View {
             }
             Divider()
             HStack(spacing: 6) {
-                Button("Copy Flower for a friend") { Task { await host.packForFriend() } }
+                Button("Copy Boulder for a friend") { Task { await host.packForFriend() } }
                 Button(copiedInvite ? "Link copied" : "Copy invite link") { invite() }
                     .disabled(host.publicAddress == nil)
                 Spacer()
@@ -587,7 +587,7 @@ struct FlowbarDCServerView: View {
                     Text("Read these numbers to each other. If they match, nobody is in between.")
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("They have to open the newest Flower once first.")
+                    Text("They have to open the newest Boulder once first.")
                         .foregroundStyle(.secondary)
                 }
             }

@@ -37,7 +37,7 @@ struct FlowbarSettingsView: View {
                     caption("Keys are kept in your keychain and sent only to their own provider.")
                 }
 
-                section("Flower chatbot (free, on this Mac)") { flowerChatbot }
+                section("Boulder AI") { flowerChatbot }
 
                 section("My AI (your own model)") {
                     TextField("Address, such as https://example.com/v1", text: $settings.customURL).flowerField()
@@ -47,7 +47,7 @@ struct FlowbarSettingsView: View {
                 }
 
                 section("Teach your AI") {
-                    caption("Press the graduation cap under an answer to correct it. Each tutor gets its last 4 corrections along with every question. Train uses the ones from Flower AI and My AI.")
+                    caption("Press the graduation cap under an answer to correct it. Each tutor gets its last 4 corrections along with every question. Train uses the ones from Boulder AI and My AI.")
                     ForEach(training.examples) { example in
                         HStack {
                             Text(verbatim: example.question)
@@ -91,7 +91,7 @@ struct FlowbarSettingsView: View {
                 section("Christmas") {
                     Toggle("Snow", isOn: $settings.snowEnabled)
                     Toggle("Christmas lights", isOn: $settings.lightsEnabled)
-                    caption("Scroll or drag on the snow at the bottom of Flower to roll a ball. Drag one ball on top of another to make a snowman. Double-click melts one.")
+                    caption("Scroll or drag on the snow at the bottom of Boulder to roll a ball. Drag one ball on top of another to make a snowman. Double-click melts one.")
                 }
 
                 section("Shortcuts") {
@@ -143,7 +143,10 @@ struct FlowbarSettingsView: View {
     private var flowerChatbot: some View {
         FlowerSegments(options: FlowerLocalEngine.allCases.map { (value: $0, label: $0.label) },
                        selection: settings.localEngine) { settings.localEngine = $0 }
-        if settings.localEngine == .trained {
+        caption("Answers now come from \(settings.boulderRoute.label).")
+        if settings.localEngine == .online {
+            caption("Uses the first AI you connected above, free ones first. Takes no space on your Mac.")
+        } else if settings.localEngine == .trained {
             if local.isReady {
                 HStack(spacing: 6) {
                     Button("Train with my \(training.exportable.count) corrections") { Task { await local.train() } }
@@ -194,8 +197,8 @@ struct FlowbarSettingsView: View {
                 .foregroundStyle(FlowerStyle.warning)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if settings.localEngine == .ollama || local.isReady {
-            Toggle("Use Flower AI in the chat", isOn: $settings.localEnabled)
+        if settings.localEngine == .ollama || (settings.localEngine == .trained && local.isReady) {
+            Toggle("Use it for Boulder AI", isOn: $settings.localEnabled)
         }
     }
 

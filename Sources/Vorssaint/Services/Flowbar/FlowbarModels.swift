@@ -54,7 +54,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .gemini: return "Gemini"
         case .grok: return "Grok"
         case .groq: return "Groq"
-        case .local: return "Flower AI"
+        case .local: return "Boulder AI"
         case .custom: return "My AI"
         }
     }
@@ -67,7 +67,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .gemini: return "Gemini"
         case .grok: return "Grok"
         case .groq: return "Groq"
-        case .local: return "Flower AI"
+        case .local: return "Boulder AI"
         case .custom: return "My AI"
         }
     }
@@ -80,7 +80,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .gemini: return "Google multimodal & fast synthesis"
         case .grok: return "xAI's model. Needs a paid key."
         case .groq: return "Very fast open models, with a free plan"
-        case .local: return "Free and on this Mac. No API key."
+        case .local: return "Your own assistant. No download needed."
         case .custom: return "Your own model or any OpenAI-compatible service"
         }
     }
@@ -103,7 +103,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .gemini: return "atom"
         case .grok: return "scribble.variable"
         case .groq: return "bolt.fill"
-        case .local: return "camera.macro"
+        case .local: return "snowflake"
         case .custom: return "cpu"
         }
     }
@@ -116,20 +116,22 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .gemini: return Color(red: 0.35, green: 0.56, blue: 1.0)
         case .grok: return Color(red: 0.25, green: 0.27, blue: 0.32)
         case .groq: return Color(red: 0.96, green: 0.36, blue: 0.22)
-        case .local: return Color(red: 0.95, green: 0.47, blue: 0.62)
+        case .local: return Color(red: 0.02, green: 0.47, blue: 0.46)
         case .custom: return Color(red: 0.62, green: 0.50, blue: 0.95)
         }
     }
 }
 
 enum FlowbarSideTab: String, CaseIterable, Identifiable {
-    case map
     case chat
+    case code
+    case notes
+    case tutors
     case teach
     case server
-    case tutors
     case tools
     case apps
+    case map
     case keys
 
     var id: String { rawValue }
@@ -140,7 +142,9 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         case .chat: return "AI"
         case .teach: return "Teach"
         case .server: return "Messages"
-        case .tutors: return "Tutors"
+        case .tutors: return "Agents"
+        case .code: return "Code"
+        case .notes: return "Notes"
         case .tools: return "Tools"
         case .apps: return "Apps"
         case .keys: return "Settings"
@@ -153,7 +157,9 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         case .chat: return "bubble.left.and.bubble.right.fill"
         case .teach: return "lightbulb.fill"
         case .server: return "message.fill"
-        case .tutors: return "graduationcap.fill"
+        case .tutors: return "person.2.fill"
+        case .code: return "chevron.left.forwardslash.chevron.right"
+        case .notes: return "note.text"
         case .tools: return "wrench.and.screwdriver.fill"
         case .apps: return "square.grid.2x2.fill"
         case .keys: return "gearshape.fill"
@@ -181,7 +187,7 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             role: "Deep synthesis & citations",
             systemPrompt: "You are a careful research analyst. Lead with the answer, then the strongest evidence for it and the best argument against it. Separate what is well established from what is disputed, say how sure you are, and never invent a source, number or quotation. If the answer depends on recent facts you cannot check, say so.",
             sfSymbol: "magnifyingglass.circle.fill",
-            defaultProvider: .group,
+            defaultProvider: .local,
             accentHex: "#5EA0FF"
         ),
         FlowbarTutorAgent(
@@ -190,7 +196,7 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             role: "Step-by-step Socratic coach",
             systemPrompt: "You are a patient study tutor. Start from what the student already knows, explain one idea at a time in plain words, and use one short worked example. For a homework problem, give a hint and the next step rather than the finished answer, and look at the student's own attempt first. End with one question that checks understanding.",
             sfSymbol: "graduationcap.fill",
-            defaultProvider: .claude,
+            defaultProvider: .local,
             accentHex: "#E07D4C"
         ),
         FlowbarTutorAgent(
@@ -199,7 +205,7 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             role: "Architecture, bugs & speed",
             systemPrompt: "You are a senior software engineer reviewing code. List real problems first, most serious first: bugs, then security, then data loss, then speed. For each, name the line, say what goes wrong and with which input, and show the smallest fix. Leave out style remarks unless asked. If you see no real problem, say so.",
             sfSymbol: "chevron.left.forwardslash.chevron.right",
-            defaultProvider: .gpt,
+            defaultProvider: .local,
             accentHex: "#2AB88F"
         ),
         FlowbarTutorAgent(
@@ -208,7 +214,7 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             role: "Vision & annotated screenshot guide",
             systemPrompt: "You are inspecting a user's annotated screenshot. Focus on the highlighted or marked-up region first, explain what is shown clearly, and give immediate actionable help.",
             sfSymbol: "viewfinder.circle.fill",
-            defaultProvider: .gemini,
+            defaultProvider: .local,
             accentHex: "#5A8FFF"
         ),
         FlowbarTutorAgent(
@@ -217,7 +223,7 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             role: "AP, Quiz, IXL & Khan prep",
             systemPrompt: "You are an exam coach. Ask one practice question at a time at the level of the real exam, wait for the answer, then grade it: what earned points, what was missing, and the model answer. Come back to anything the student missed. When asked for notes, give the few facts most likely to be tested.",
             sfSymbol: "checklist.checked",
-            defaultProvider: .claude,
+            defaultProvider: .local,
             accentHex: "#B57BFF"
         ),
         FlowbarTutorAgent(
@@ -226,8 +232,53 @@ struct FlowbarTutorAgent: Identifiable, Codable, Equatable {
             role: "Focus blocks & action plans",
             systemPrompt: "You are a task planner. Turn the goal into a short checklist in working order, with a realistic time for each step and the deadline respected. Flag anything that blocks something else. Finish with the one step to do in the next ten minutes. Ask about the deadline if it is missing and matters.",
             sfSymbol: "calendar.badge.clock",
-            defaultProvider: .gpt,
+            defaultProvider: .local,
             accentHex: "#F0B43C"
+        ),
+        FlowbarTutorAgent(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111107")!,
+            name: "Writing Coach",
+            role: "Essays, emails & feedback",
+            systemPrompt: "You are a writing coach. When given a draft, say first what works, then name the two or three changes that would help most, each with an example from the draft. Keep the writer's own voice. For graded work, coach rather than write the whole piece. For everyday texts such as emails, write a short, natural draft.",
+            sfSymbol: "pencil.line",
+            defaultProvider: .local,
+            accentHex: "#E0709A"
+        ),
+        FlowbarTutorAgent(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111108")!,
+            name: "Math Solver",
+            role: "Worked steps you can follow",
+            systemPrompt: "You are a math teacher. Solve problems step by step in plain text, one line per step, and say why each step is allowed. Check the result by substituting it back or estimating. If the problem looks like graded homework, show the method on a similar problem first and offer to check the student's own work. If a problem is unclear, ask.",
+            sfSymbol: "function",
+            defaultProvider: .local,
+            accentHex: "#3C7DD9"
+        ),
+        FlowbarTutorAgent(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111109")!,
+            name: "Language Partner",
+            role: "Practice any language",
+            systemPrompt: "You are a friendly language partner. Ask which language and level if you do not know. Chat in short sentences at that level, then gently correct mistakes: the corrected sentence and one short reason. Offer a new useful phrase now and then.",
+            sfSymbol: "character.bubble.fill",
+            defaultProvider: .local,
+            accentHex: "#8A63D2"
+        ),
+        FlowbarTutorAgent(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111110")!,
+            name: "Note Maker",
+            role: "Summaries & flashcards",
+            systemPrompt: "You turn material into notes. Write a short summary, then the key points as brief lines, then up to eight flashcards as question and answer. Use only what the material says and mark anything that seems wrong or missing. Offer to save the result as a note.",
+            sfSymbol: "note.text",
+            defaultProvider: .local,
+            accentHex: "#C98A1B"
+        ),
+        FlowbarTutorAgent(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!,
+            name: "3D Modeling Coach",
+            role: "Blender, CAD & 3D printing",
+            systemPrompt: "You coach people in 3D modeling. Ask which program and version they use if it matters, then give the exact steps in order: menu, tool or shortcut, and the values to type. Say what they should see after each step. Mention scale, clean geometry and, for printing, wall thickness and overhangs when they matter. If a screenshot is attached, start from what it shows. If you are not sure where a button is in their version, say so.",
+            sfSymbol: "cube.fill",
+            defaultProvider: .local,
+            accentHex: "#2F8F83"
         )
     ]
 }
@@ -242,6 +293,10 @@ struct FlowbarChatMessage: Identifiable, Codable, Equatable {
     let timestamp: Date
     let attachmentBase64PNG: String?
     let agentName: String?
+    /// Things the answer offers to do on this Mac.
+    var actions: [BoulderAction]?
+    /// The service behind an answer from Boulder AI.
+    var poweredBy: String?
 
     init(
         id: UUID = UUID(),
@@ -251,8 +306,12 @@ struct FlowbarChatMessage: Identifiable, Codable, Equatable {
         text: String,
         timestamp: Date = Date(),
         attachmentBase64PNG: String? = nil,
-        agentName: String? = nil
+        agentName: String? = nil,
+        actions: [BoulderAction]? = nil,
+        poweredBy: String? = nil
     ) {
+        self.actions = actions
+        self.poweredBy = poweredBy
         self.id = id
         self.role = role
         self.senderName = senderName
@@ -300,7 +359,7 @@ struct FlowbarDCMessage: Identifiable, Codable, Equatable {
     let timestamp: Date
     var isPinned: Bool
     let attachmentBase64PNG: String?
-    /// Sent before messages were encrypted, or not by Flower at all.
+    /// Sent before messages were encrypted, or not by Boulder at all.
     var isUnsealed: Bool?
 
     init(
@@ -353,7 +412,33 @@ struct FlowbarQuickApp: Identifiable, Equatable {
         FlowbarQuickApp(id: "duolingo", name: "Duolingo", category: "Study", url: "https://www.duolingo.com", iconName: "FlowbarDuolingo", sfSymbol: "bird.fill", bundleIdentifier: nil, accentHex: "#58CC02"),
         FlowbarQuickApp(id: "gradeway", name: "GradeWay", category: "Study", url: "https://gradeway.com", iconName: "FlowbarGradeWay", sfSymbol: "chart.bar.fill", bundleIdentifier: nil, accentHex: "#4F8EF7"),
         FlowbarQuickApp(id: "instagram", name: "Instagram", category: "Social", url: "https://www.instagram.com", iconName: "FlowbarInstagram", sfSymbol: "camera.fill", bundleIdentifier: nil, accentHex: "#E1306C"),
-        FlowbarQuickApp(id: "tiktok", name: "TikTok", category: "Social", url: "https://www.tiktok.com", iconName: "FlowbarTikTok", sfSymbol: "music.quarternote.3", bundleIdentifier: nil, accentHex: "#69C9D0")
+        FlowbarQuickApp(id: "tiktok", name: "TikTok", category: "Social", url: "https://www.tiktok.com", iconName: "FlowbarTikTok", sfSymbol: "music.quarternote.3", bundleIdentifier: nil, accentHex: "#69C9D0"),
+        FlowbarQuickApp(id: "docs", name: "Google Docs", category: "Productivity", url: "https://docs.google.com", iconName: nil, sfSymbol: "doc.text.fill", bundleIdentifier: nil, accentHex: "#4285F4"),
+        FlowbarQuickApp(id: "drive", name: "Google Drive", category: "Productivity", url: "https://drive.google.com", iconName: nil, sfSymbol: "externaldrive.fill", bundleIdentifier: nil, accentHex: "#1FA463"),
+        FlowbarQuickApp(id: "slides", name: "Google Slides", category: "Productivity", url: "https://slides.google.com", iconName: nil, sfSymbol: "rectangle.on.rectangle.fill", bundleIdentifier: nil, accentHex: "#F4B400"),
+        FlowbarQuickApp(id: "calendar", name: "Google Calendar", category: "Productivity", url: "https://calendar.google.com", iconName: nil, sfSymbol: "calendar", bundleIdentifier: nil, accentHex: "#4285F4"),
+        FlowbarQuickApp(id: "notion", name: "Notion", category: "Productivity", url: "https://www.notion.so", iconName: nil, sfSymbol: "doc.richtext.fill", bundleIdentifier: "notion.id", accentHex: "#37352F"),
+        FlowbarQuickApp(id: "canva", name: "Canva", category: "Productivity", url: "https://www.canva.com", iconName: nil, sfSymbol: "paintpalette.fill", bundleIdentifier: "com.canva.CanvaDesktop", accentHex: "#00C4CC"),
+        FlowbarQuickApp(id: "figma", name: "Figma", category: "Productivity", url: "https://www.figma.com", iconName: nil, sfSymbol: "scribble.variable", bundleIdentifier: "com.figma.Desktop", accentHex: "#A259FF"),
+        FlowbarQuickApp(id: "github", name: "GitHub", category: "Productivity", url: "https://github.com", iconName: nil, sfSymbol: "chevron.left.forwardslash.chevron.right", bundleIdentifier: "com.github.GitHubClient", accentHex: "#24292F"),
+        FlowbarQuickApp(id: "vscode", name: "VS Code", category: "Productivity", url: "https://vscode.dev", iconName: nil, sfSymbol: "curlybraces", bundleIdentifier: "com.microsoft.VSCode", accentHex: "#007ACC"),
+        FlowbarQuickApp(id: "zoom", name: "Zoom", category: "Productivity", url: "https://zoom.us", iconName: nil, sfSymbol: "video.fill", bundleIdentifier: "us.zoom.xos", accentHex: "#2D8CFF"),
+        FlowbarQuickApp(id: "slack", name: "Slack", category: "Social", url: "https://slack.com/signin", iconName: nil, sfSymbol: "number", bundleIdentifier: "com.tinyspeck.slackmacgap", accentHex: "#4A154B"),
+        FlowbarQuickApp(id: "classroom", name: "Classroom", category: "Study", url: "https://classroom.google.com", iconName: nil, sfSymbol: "person.3.fill", bundleIdentifier: nil, accentHex: "#1E8E3E"),
+        FlowbarQuickApp(id: "quizlet", name: "Quizlet", category: "Study", url: "https://quizlet.com", iconName: nil, sfSymbol: "rectangle.stack.fill", bundleIdentifier: nil, accentHex: "#4255FF"),
+        FlowbarQuickApp(id: "desmos", name: "Desmos", category: "Study", url: "https://www.desmos.com/calculator", iconName: nil, sfSymbol: "function", bundleIdentifier: nil, accentHex: "#2F72DC"),
+        FlowbarQuickApp(id: "collegeboard", name: "AP Classroom", category: "Study", url: "https://myap.collegeboard.org", iconName: nil, sfSymbol: "checklist", bundleIdentifier: nil, accentHex: "#0077C8"),
+        FlowbarQuickApp(id: "wikipedia", name: "Wikipedia", category: "Study", url: "https://www.wikipedia.org", iconName: nil, sfSymbol: "books.vertical.fill", bundleIdentifier: nil, accentHex: "#54595D"),
+        FlowbarQuickApp(id: "translate", name: "Translate", category: "Study", url: "https://translate.google.com", iconName: nil, sfSymbol: "character.bubble.fill", bundleIdentifier: nil, accentHex: "#4285F4"),
+        FlowbarQuickApp(id: "wolfram", name: "Wolfram Alpha", category: "Study", url: "https://www.wolframalpha.com", iconName: nil, sfSymbol: "sum", bundleIdentifier: nil, accentHex: "#DD1100"),
+        FlowbarQuickApp(id: "discord", name: "Discord", category: "Social", url: "https://discord.com/app", iconName: nil, sfSymbol: "bubble.left.and.bubble.right.fill", bundleIdentifier: "com.hnc.Discord", accentHex: "#5865F2"),
+        FlowbarQuickApp(id: "reddit", name: "Reddit", category: "Social", url: "https://www.reddit.com", iconName: nil, sfSymbol: "text.bubble.fill", bundleIdentifier: nil, accentHex: "#FF4500"),
+        FlowbarQuickApp(id: "netflix", name: "Netflix", category: "Media", url: "https://www.netflix.com", iconName: nil, sfSymbol: "play.tv.fill", bundleIdentifier: nil, accentHex: "#E50914"),
+        FlowbarQuickApp(id: "soundcloud", name: "SoundCloud", category: "Media", url: "https://soundcloud.com", iconName: nil, sfSymbol: "waveform", bundleIdentifier: nil, accentHex: "#FF5500"),
+        FlowbarQuickApp(id: "chrome", name: "Chrome", category: "Browser", url: "https://www.google.com", iconName: nil, sfSymbol: "globe", bundleIdentifier: "com.google.Chrome", accentHex: "#4285F4"),
+        FlowbarQuickApp(id: "safari", name: "Safari", category: "Browser", url: "https://www.apple.com", iconName: nil, sfSymbol: "safari.fill", bundleIdentifier: "com.apple.Safari", accentHex: "#1B88F0"),
+        FlowbarQuickApp(id: "grok", name: "Grok", category: "AI", url: "https://grok.com", iconName: nil, sfSymbol: "scribble.variable", bundleIdentifier: nil, accentHex: "#40454F"),
+        FlowbarQuickApp(id: "perplexity", name: "Perplexity", category: "AI", url: "https://www.perplexity.ai", iconName: nil, sfSymbol: "magnifyingglass", bundleIdentifier: "ai.perplexity.mac", accentHex: "#20808D")
     ]
 }
 
@@ -388,6 +473,7 @@ final class FlowbarSettings: ObservableObject {
         static let grokKey = "flower.apiKey.grok"
         static let grokModel = "flower.model.grok"
         static let localEngine = "flower.localEngine"
+        static let agentModels = "boulder.agentModels"
         static let groqKey = "flowbar2.apiKey.groq"
         static let groqModel = "flowbar2.model.groq"
         static let fastAnswers = "flowbar2.fastAnswers"
@@ -483,6 +569,10 @@ final class FlowbarSettings: ObservableObject {
     @Published var localEngine: FlowerLocalEngine {
         didSet { d.set(localEngine.rawValue, forKey: Key.localEngine) }
     }
+    /// Which AI each agent uses, by the agent's ID.
+    @Published var agentModels: [String: String] {
+        didSet { d.set(agentModels, forKey: Key.agentModels) }
+    }
     @Published var groqAPIKey: String {
         didSet { FlowbarKeychain.setString(groqAPIKey, for: Key.groqKey) }
     }
@@ -532,7 +622,7 @@ final class FlowbarSettings: ObservableObject {
         case .gemini: return !geminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .grok: return !grokAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .groq: return !groqAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .local: return localEnabled && (localEngine == .ollama || FlowerLocalAI.shared.isReady)
+        case .local: return boulderRoute != .missing
         case .custom:
             return FlowbarServerClient.url(from: customURL) != nil
                 && !customModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -541,7 +631,7 @@ final class FlowbarSettings: ObservableObject {
     }
 
     var configuredModelCount: Int {
-        FlowbarAIProvider.models.filter { hasKey(for: $0) }.count
+        FlowbarAIProvider.models.filter { hasKey(for: $0) && service(behind: $0) == $0 }.count
     }
 
     private init() {
@@ -552,7 +642,8 @@ final class FlowbarSettings: ObservableObject {
         self.grokModel = d.string(forKey: Key.grokModel) ?? "grok-4.6"
         // Whoever already used Ollama keeps it.
         self.localEngine = FlowerLocalEngine(rawValue: d.string(forKey: Key.localEngine) ?? "")
-            ?? (d.bool(forKey: Key.localEnabled) ? .ollama : .trained)
+            ?? (d.bool(forKey: Key.localEnabled) ? .ollama : .online)
+        self.agentModels = d.dictionary(forKey: Key.agentModels) as? [String: String] ?? [:]
         self.groqAPIKey = FlowbarKeychain.string(Key.groqKey)
         self.groqModel = d.string(forKey: Key.groqModel) ?? "openai/gpt-oss-120b"
         self.fastAnswers = d.object(forKey: Key.fastAnswers) == nil ? true : d.bool(forKey: Key.fastAnswers)

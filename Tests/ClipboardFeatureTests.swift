@@ -504,7 +504,7 @@ enum ClipboardFeatureTests {
         source.lookup = []
         source.candidates = ["com.apple.Safari"]
         suite.expect(sourceCheck(declared: "com.axhil43.flower").bundleID == nil,
-                     "text Flower copies itself, such as recognized text, is not credited to the app in front")
+                     "text Boulder copies itself, such as recognized text, is not credited to the app in front")
         source.candidates = ["com.apple.Safari"]
         suite.expect(sourceCheck(declared: "com.apple.Notes").bundleID == "com.apple.Notes",
                      "an app that names itself on the pasteboard is believed over the app in front")
@@ -2174,7 +2174,7 @@ enum ClipboardFeatureTests {
         ClipboardHistoryImageEditorTests.run(suite)
         ClipboardHistoryAccessTests.run(suite)
 
-        let pasteboardAccess = GeneralPasteboardAccess(label: "Flower.Tests.PasteboardAccess")
+        let pasteboardAccess = GeneralPasteboardAccess(label: "Boulder.Tests.PasteboardAccess")
         let pasteboardGroup = DispatchGroup()
         let pasteboardStateLock = NSLock()
         var activePasteboardOperations = 0

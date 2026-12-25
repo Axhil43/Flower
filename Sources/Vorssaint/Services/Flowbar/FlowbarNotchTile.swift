@@ -27,7 +27,7 @@ enum FlowbarTool: String, CaseIterable, Identifiable {
     }
 }
 
-/// Flower's own tiles at the end of the notch gallery: AI, tools and apps.
+/// Boulder's own tiles at the end of the notch gallery: AI, tools and apps.
 struct FlowbarNotchTile: Identifiable, Equatable {
     enum Target: Equatable {
         case tab(FlowbarSideTab)
@@ -44,7 +44,9 @@ struct FlowbarNotchTile: Identifiable, Equatable {
 
     static let all: [FlowbarNotchTile] = {
         var tiles = [
-            FlowbarNotchTile(id: "chat", title: "Flower AI", symbol: "camera.macro", iconName: nil, target: .tab(.chat)),
+            FlowbarNotchTile(id: "chat", title: "Boulder AI", symbol: "snowflake", iconName: nil, target: .tab(.chat)),
+            FlowbarNotchTile(id: "code", title: "Boulder Code", symbol: "chevron.left.forwardslash.chevron.right", iconName: nil, target: .tab(.code)),
+            FlowbarNotchTile(id: "notes", title: "Notes", symbol: "note.text", iconName: nil, target: .tab(.notes)),
             FlowbarNotchTile(id: "teach", title: "Screen Tutor", symbol: "lightbulb", iconName: nil, target: .tab(.teach)),
             FlowbarNotchTile(id: "team", title: "Messages", symbol: "message", iconName: nil, target: .tab(.server)),
             FlowbarNotchTile(id: "record", title: "Record Screen", symbol: "record.circle", iconName: nil, target: .record)

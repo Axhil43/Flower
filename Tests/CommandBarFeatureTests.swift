@@ -2661,7 +2661,7 @@ enum CommandBarFeatureTests {
         suite.expect(CommandBarLinks.trailingArgument(query: "gh vorssaint utils", name: "gh")
                 == "vorssaint utils",
                "what comes after the name is what the saved search opens with")
-        suite.expect(CommandBarLinks.trailingArgument(query: "GH Flower", name: "gh") == "Flower",
+        suite.expect(CommandBarLinks.trailingArgument(query: "GH Boulder", name: "gh") == "Boulder",
                "the name is matched without case; the argument keeps its own")
         suite.expect(CommandBarLinks.trailingArgument(query: "ghost writer", name: "gh") == nil
                 && CommandBarLinks.trailingArgument(query: "gh", name: "gh") == nil,

@@ -89,7 +89,7 @@ extension PermissionGuideStrings {
     static let uk = PermissionGuideStrings(
         title: "Залишився один крок",
         stepOpen: "macOS відкрила Системні параметри на потрібному списку.",
-        stepToggle: "Увімкніть Flower у тому списку.",
+        stepToggle: "Увімкніть Boulder у тому списку.",
         stepReturn: "Поверніться. Ця картка помітить сама.",
         waiting: "Очікування дозволу…",
         granted: "Дозвіл надано!",
@@ -101,10 +101,10 @@ extension PermissionGuideStrings {
         privacy: "Приватність і безпека",
         appControlTitle: "Керування програмами",
         appControl: "Обхід захисту системи та програм",
-        chooseApps: "Виберіть програми, якими може керувати Flower.",
+        chooseApps: "Виберіть програми, якими може керувати Boulder.",
         diskScan: "До перевірки можна додати захищені папки.",
         diskFailure: "Можливо, потрібно дозволити доступ до папок із цими об’єктами.",
-        diskHint: "Якщо Flower немає у списку, додайте його кнопкою «+». За можливості виберіть лише потрібні папки.",
+        diskHint: "Якщо Boulder немає у списку, додайте його кнопкою «+». За можливості виберіть лише потрібні папки.",
         trashHint: "Відкриває деінсталятор, коли ви переміщуєте програму до Смітника у Finder. Потрібен доступ до Смітника."
     )
 }
@@ -113,7 +113,7 @@ extension PermissionGuideStrings {
     static let enUS = PermissionGuideStrings(
         title: "One step left",
         stepOpen: "macOS opened System Settings on the right list.",
-        stepToggle: "Turn Flower on in that list.",
+        stepToggle: "Turn Boulder on in that list.",
         stepReturn: "Come back. This card notices by itself.",
         waiting: "Waiting for the permission…",
         granted: "Permission granted!",
@@ -125,39 +125,39 @@ extension PermissionGuideStrings {
         privacy: "Privacy & Security",
         appControlTitle: "App control",
         appControl: "System & App Protection Override",
-        chooseApps: "Choose the apps Flower can control.",
+        chooseApps: "Choose the apps Boulder can control.",
         diskScan: "You can include protected folders in the scan.",
         diskFailure: "You may need to allow access to the folders containing these items.",
-        diskHint: "If Flower is missing, add it with +. When available, choose just the folders you need.",
+        diskHint: "If Boulder is missing, add it with +. When available, choose just the folders you need.",
         trashHint: "Opens the uninstaller when you move an app to the Trash in Finder. Requires access to the Trash."
     )
 
     static let nl = PermissionGuideStrings(
         title: "Nog één stap",
         stepOpen: "macOS heeft Systeeminstellingen bij de juiste lijst geopend.",
-        stepToggle: "Schakel Flower in die lijst in.",
+        stepToggle: "Schakel Boulder in die lijst in.",
         stepReturn: "Kom terug. Deze kaart merkt het vanzelf.",
         waiting: "Wachten op toestemming…",
         granted: "Toestemming verleend!",
         closeHelp: "Sluit",
-        staleHint: "Staat Flower al aan in die lijst? Die vermelding hoort bij een eerdere kopie van de app. Begin opnieuw om deze te vervangen.",
+        staleHint: "Staat Boulder al aan in die lijst? Die vermelding hoort bij een eerdere kopie van de app. Begin opnieuw om deze te vervangen.",
         startOver: "Begin opnieuw",
         relaunch: "Herstart om toe te passen",
         partial: "Gedeeltelijke toegang",
         privacy: "Privacy en beveiliging",
         appControlTitle: "Apps bedienen",
         appControl: "Opheffing systeem- en appbeveiliging",
-        chooseApps: "Kies welke apps Flower mag bedienen.",
+        chooseApps: "Kies welke apps Boulder mag bedienen.",
         diskScan: "Je kunt beveiligde mappen laten scannen.",
         diskFailure: "Mogelijk moet je toegang toestaan tot de mappen met deze onderdelen.",
-        diskHint: "Ontbreekt Flower? Voeg het toe met +. Kies zo mogelijk alleen de mappen die je nodig hebt.",
+        diskHint: "Ontbreekt Boulder? Voeg het toe met +. Kies zo mogelijk alleen de mappen die je nodig hebt.",
         trashHint: "Opent de appverwijderaar als je een app in de Finder naar de prullenmand verplaatst. Vereist toegang tot de prullenmand."
     )
 
     static let ptBR = PermissionGuideStrings(
         title: "Falta um passo",
         stepOpen: "O macOS abriu os Ajustes do Sistema na lista certa.",
-        stepToggle: "Ligue o Flower nessa lista.",
+        stepToggle: "Ligue o Boulder nessa lista.",
         stepReturn: "Volte para cá. Este cartão percebe sozinho.",
         waiting: "Esperando a permissão…",
         granted: "Permissão concedida!",
@@ -169,17 +169,17 @@ extension PermissionGuideStrings {
         privacy: "Privacidade e Segurança",
         appControlTitle: "Controle de apps",
         appControl: "Ignorar Proteção do Sistema e dos Apps",
-        chooseApps: "Escolha quais apps o Flower pode controlar.",
+        chooseApps: "Escolha quais apps o Boulder pode controlar.",
         diskScan: "Você pode incluir pastas protegidas na análise.",
         diskFailure: "Pode ser necessário autorizar o acesso às pastas desses itens.",
-        diskHint: "Se o Flower não aparecer, adicione-o com +. Se houver essa opção, escolha só as pastas necessárias.",
+        diskHint: "Se o Boulder não aparecer, adicione-o com +. Se houver essa opção, escolha só as pastas necessárias.",
         trashHint: "Abre o Desinstalador quando você move um app para a Lixeira no Finder. Precisa de acesso à Lixeira."
     )
 
     static let tr = PermissionGuideStrings(
         title: "Bir adım kaldı",
         stepOpen: "macOS, Sistem Ayarları’nı doğru listede açtı.",
-        stepToggle: "O listede Flower’i açın.",
+        stepToggle: "O listede Boulder’i açın.",
         stepReturn: "Buraya dönün. Bu kart kendiliğinden fark eder.",
         waiting: "İzin bekleniyor…",
         granted: "İzin verildi!",
@@ -191,17 +191,17 @@ extension PermissionGuideStrings {
         privacy: "Gizlilik ve Güvenlik",
         appControlTitle: "Uygulama denetimi",
         appControl: "Sistem ve Uygulama Korumasını Geçersiz Kılma",
-        chooseApps: "Flower’in denetleyebileceği uygulamaları seçin.",
+        chooseApps: "Boulder’in denetleyebileceği uygulamaları seçin.",
         diskScan: "Korumalı klasörleri taramaya ekleyebilirsiniz.",
         diskFailure: "Bu öğelerin bulunduğu klasörlere erişime izin vermeniz gerekebilir.",
-        diskHint: "Flower listede yoksa + ile ekleyin. Mümkünse yalnızca gereken klasörleri seçin.",
+        diskHint: "Boulder listede yoksa + ile ekleyin. Mümkünse yalnızca gereken klasörleri seçin.",
         trashHint: "Finder’da bir uygulamayı Çöp Sepeti’ne taşıdığınızda kaldırıcıyı açar. Çöp Sepeti’ne erişim gerekir."
     )
 
     static let ru = PermissionGuideStrings(
         title: "Остался один шаг",
         stepOpen: "macOS открыл Системные настройки на нужном списке.",
-        stepToggle: "Включите Flower в этом списке.",
+        stepToggle: "Включите Boulder в этом списке.",
         stepReturn: "Вернитесь сюда. Карточка заметит сама.",
         waiting: "Ожидание разрешения…",
         granted: "Разрешение получено!",
@@ -213,17 +213,17 @@ extension PermissionGuideStrings {
         privacy: "Конфиденциальность и безопасность",
         appControlTitle: "Управление приложениями",
         appControl: "Обход защиты системы и приложений",
-        chooseApps: "Выберите приложения, которыми может управлять Flower.",
+        chooseApps: "Выберите приложения, которыми может управлять Boulder.",
         diskScan: "В поиск можно включить защищённые папки.",
         diskFailure: "Может потребоваться разрешить доступ к папкам с этими объектами.",
-        diskHint: "Если Flower нет в списке, добавьте его кнопкой «+». По возможности выберите только нужные папки.",
+        diskHint: "Если Boulder нет в списке, добавьте его кнопкой «+». По возможности выберите только нужные папки.",
         trashHint: "Открывает деинсталлятор при перемещении приложения в Корзину в Finder. Нужен доступ к Корзине."
     )
 
     static let es = PermissionGuideStrings(
         title: "Falta un paso",
         stepOpen: "macOS abrió los Ajustes del Sistema en la lista correcta.",
-        stepToggle: "Activa Flower en esa lista.",
+        stepToggle: "Activa Boulder en esa lista.",
         stepReturn: "Vuelve aquí. Esta tarjeta lo nota sola.",
         waiting: "Esperando el permiso…",
         granted: "¡Permiso concedido!",
@@ -235,17 +235,17 @@ extension PermissionGuideStrings {
         privacy: "Privacidad y seguridad",
         appControlTitle: "Control de apps",
         appControl: "Anulación de las protecciones del sistema y las apps",
-        chooseApps: "Elige qué apps puede controlar Flower.",
+        chooseApps: "Elige qué apps puede controlar Boulder.",
         diskScan: "Puedes incluir carpetas protegidas en el análisis.",
         diskFailure: "Es posible que debas permitir el acceso a las carpetas que contienen estos ítems.",
-        diskHint: "Si Flower no aparece, añádelo con +. Si es posible, elige solo las carpetas necesarias.",
+        diskHint: "Si Boulder no aparece, añádelo con +. Si es posible, elige solo las carpetas necesarias.",
         trashHint: "Abre el desinstalador cuando mueves una app a la papelera en el Finder. Requiere acceso a la papelera."
     )
 
     static let ca = PermissionGuideStrings(
         title: "Queda un pas",
         stepOpen: "El macOS ha obert l’app Configuració del Sistema a la llista correcta.",
-        stepToggle: "Activa el Flower en aquesta llista.",
+        stepToggle: "Activa el Boulder en aquesta llista.",
         stepReturn: "Torna aquí. Aquesta targeta ho detecta automàticament.",
         waiting: "S’està esperant el permís…",
         granted: "Permís concedit!",
@@ -257,17 +257,17 @@ extension PermissionGuideStrings {
         privacy: "Privacitat i seguretat",
         appControlTitle: "Control d’apps",
         appControl: "Omissió de les proteccions del sistema i de les apps",
-        chooseApps: "Tria quines apps pot controlar el Flower.",
+        chooseApps: "Tria quines apps pot controlar el Boulder.",
         diskScan: "Pots incloure carpetes protegides a l’anàlisi.",
         diskFailure: "Potser has de permetre l’accés a les carpetes que contenen aquests ítems.",
-        diskHint: "Si el Flower no hi apareix, afegeix-lo amb +. Si és possible, tria només les carpetes necessàries.",
+        diskHint: "Si el Boulder no hi apareix, afegeix-lo amb +. Si és possible, tria només les carpetes necessàries.",
         trashHint: "Obre el desinstal·lador quan trasllades una app a la paperera al Finder. Cal accés a la paperera."
     )
 
     static let sk = PermissionGuideStrings(
         title: "Ostáva jeden krok",
         stepOpen: "macOS otvoril Systémové nastavenia na správnom zozname.",
-        stepToggle: "V tomto zozname zapnite Flower.",
+        stepToggle: "V tomto zozname zapnite Boulder.",
         stepReturn: "Vráťte sa sem. Táto karta si to všimne sama.",
         waiting: "Čaká sa na povolenie…",
         granted: "Povolenie udelené!",
@@ -279,17 +279,17 @@ extension PermissionGuideStrings {
         privacy: "Súkromie a bezpečnosť",
         appControlTitle: "Ovládanie apiek",
         appControl: "Obchádzanie ochrany systému a apiek",
-        chooseApps: "Vyberte apky, ktoré môže Flower ovládať.",
+        chooseApps: "Vyberte apky, ktoré môže Boulder ovládať.",
         diskScan: "Do kontroly môžete zahrnúť chránené priečinky.",
         diskFailure: "Možno budete musieť povoliť prístup k priečinkom s týmito položkami.",
-        diskHint: "Ak Flower chýba, pridajte ho tlačidlom +. Ak je to možné, vyberte len potrebné priečinky.",
+        diskHint: "Ak Boulder chýba, pridajte ho tlačidlom +. Ak je to možné, vyberte len potrebné priečinky.",
         trashHint: "Pri presunutí apky do Koša vo Finderi otvorí nástroj na odinštalovanie. Vyžaduje prístup ku Košu."
     )
 
     static let cs = PermissionGuideStrings(
         title: "Zbývá jeden krok",
         stepOpen: "macOS otevřel Nastavení systému na správném seznamu.",
-        stepToggle: "V tomto seznamu zapněte Flower.",
+        stepToggle: "V tomto seznamu zapněte Boulder.",
         stepReturn: "Vraťte se sem. Tato karta si toho všimne sama.",
         waiting: "Čeká se na oprávnění…",
         granted: "Oprávnění uděleno!",
@@ -301,17 +301,17 @@ extension PermissionGuideStrings {
         privacy: "Soukromí a zabezpečení",
         appControlTitle: "Ovládání aplikací",
         appControl: "Obcházení ochrany systému a aplikací",
-        chooseApps: "Vyberte aplikace, které může Flower ovládat.",
+        chooseApps: "Vyberte aplikace, které může Boulder ovládat.",
         diskScan: "Do kontroly můžete zahrnout chráněné složky.",
         diskFailure: "Možná budete muset povolit přístup ke složkám s těmito položkami.",
-        diskHint: "Pokud Flower chybí, přidejte ho tlačítkem +. Pokud to jde, vyberte jen potřebné složky.",
+        diskHint: "Pokud Boulder chybí, přidejte ho tlačítkem +. Pokud to jde, vyberte jen potřebné složky.",
         trashHint: "Při přesunutí aplikace do koše ve Finderu otevře odinstalátor. Vyžaduje přístup ke koši."
     )
 
     static let de = PermissionGuideStrings(
         title: "Ein Schritt fehlt",
         stepOpen: "macOS hat die Systemeinstellungen mit der richtigen Liste geöffnet.",
-        stepToggle: "Schalte Flower in dieser Liste ein.",
+        stepToggle: "Schalte Boulder in dieser Liste ein.",
         stepReturn: "Komm zurück. Diese Karte merkt es von selbst.",
         waiting: "Warten auf die Berechtigung…",
         granted: "Berechtigung erteilt!",
@@ -323,17 +323,17 @@ extension PermissionGuideStrings {
         privacy: "Datenschutz & Sicherheit",
         appControlTitle: "App-Steuerung",
         appControl: "Umgehen von Schutzfunktionen für System und Apps",
-        chooseApps: "Wähle die Apps, die Flower steuern darf.",
+        chooseApps: "Wähle die Apps, die Boulder steuern darf.",
         diskScan: "Du kannst geschützte Ordner in den Scan einbeziehen.",
         diskFailure: "Eventuell musst du den Zugriff auf die Ordner mit diesen Objekten erlauben.",
-        diskHint: "Falls Flower fehlt, füge es mit + hinzu. Wähle nach Möglichkeit nur die benötigten Ordner aus.",
+        diskHint: "Falls Boulder fehlt, füge es mit + hinzu. Wähle nach Möglichkeit nur die benötigten Ordner aus.",
         trashHint: "Öffnet den Deinstallierer, wenn du eine App im Finder in den Papierkorb bewegst. Erfordert Zugriff auf den Papierkorb."
     )
 
     static let fr = PermissionGuideStrings(
         title: "Plus qu’une étape",
         stepOpen: "macOS a ouvert les Réglages Système sur la bonne liste.",
-        stepToggle: "Activez Flower dans cette liste.",
+        stepToggle: "Activez Boulder dans cette liste.",
         stepReturn: "Revenez ici. Cette carte le remarque toute seule.",
         waiting: "En attente de l’autorisation…",
         granted: "Autorisation accordée\u{00A0}!",
@@ -345,17 +345,17 @@ extension PermissionGuideStrings {
         privacy: "Confidentialité et sécurité",
         appControlTitle: "Contrôle des apps",
         appControl: "Ignorer les protections du système et des apps",
-        chooseApps: "Choisissez les apps que Flower peut contrôler.",
+        chooseApps: "Choisissez les apps que Boulder peut contrôler.",
         diskScan: "Vous pouvez inclure les dossiers protégés dans l’analyse.",
         diskFailure: "Vous devrez peut-être autoriser l’accès aux dossiers contenant ces éléments.",
-        diskHint: "Si Flower est absent, ajoutez-le avec +. Si possible, choisissez uniquement les dossiers nécessaires.",
+        diskHint: "Si Boulder est absent, ajoutez-le avec +. Si possible, choisissez uniquement les dossiers nécessaires.",
         trashHint: "Ouvre le désinstalleur quand vous placez une app dans la corbeille du Finder. Nécessite l’accès à la corbeille."
     )
 
     static let it = PermissionGuideStrings(
         title: "Manca un passo",
         stepOpen: "macOS ha aperto le Impostazioni di Sistema sull’elenco giusto.",
-        stepToggle: "Attiva Flower in quell’elenco.",
+        stepToggle: "Attiva Boulder in quell’elenco.",
         stepReturn: "Torna qui. Questa scheda se ne accorge da sola.",
         waiting: "In attesa del permesso…",
         granted: "Permesso concesso!",
@@ -367,10 +367,10 @@ extension PermissionGuideStrings {
         privacy: "Privacy e sicurezza",
         appControlTitle: "Controllo delle app",
         appControl: "Ignora protezioni di sistema e app",
-        chooseApps: "Scegli le app che Flower può controllare.",
+        chooseApps: "Scegli le app che Boulder può controllare.",
         diskScan: "Puoi includere le cartelle protette nella scansione.",
         diskFailure: "Potrebbe essere necessario autorizzare l’accesso alle cartelle che contengono questi elementi.",
-        diskHint: "Se Flower non compare, aggiungilo con +. Se possibile, scegli solo le cartelle necessarie.",
+        diskHint: "Se Boulder non compare, aggiungilo con +. Se possibile, scegli solo le cartelle necessarie.",
         trashHint: "Apre lo strumento di disinstallazione quando sposti un’app nel Cestino dal Finder. Richiede l’accesso al Cestino."
     )
 
@@ -399,7 +399,7 @@ extension PermissionGuideStrings {
     static let zhHans = PermissionGuideStrings(
         title: "还差一步",
         stepOpen: "macOS 已打开系统设置的对应列表。",
-        stepToggle: "在列表中开启 Flower。",
+        stepToggle: "在列表中开启 Boulder。",
         stepReturn: "回到这里，本卡片会自动察觉。",
         waiting: "正在等待权限…",
         granted: "权限已授予！",
@@ -411,17 +411,17 @@ extension PermissionGuideStrings {
         privacy: "隐私与安全",
         appControlTitle: "控制 App",
         appControl: "系统与App保护覆盖",
-        chooseApps: "选择允许 Flower 控制的 App。",
+        chooseApps: "选择允许 Boulder 控制的 App。",
         diskScan: "你可以在扫描中包含受保护的文件夹。",
         diskFailure: "你可能需要允许访问这些项目所在的文件夹。",
-        diskHint: "如果列表中没有 Flower，请点按“+”添加。如果可以选择文件夹，请仅选择所需的文件夹。",
+        diskHint: "如果列表中没有 Boulder，请点按“+”添加。如果可以选择文件夹，请仅选择所需的文件夹。",
         trashHint: "在访达中将 App 移到废纸篓时打开卸载器。需要废纸篓访问权限。"
     )
 
     static let zhTW = PermissionGuideStrings(
         title: "只差一步",
         stepOpen: "macOS 已開啟系統設定的對應清單。",
-        stepToggle: "在清單中開啟 Flower。",
+        stepToggle: "在清單中開啟 Boulder。",
         stepReturn: "回到這裡，本卡片會自動察覺。",
         waiting: "正在等待權限…",
         granted: "已授予權限！",
@@ -433,17 +433,17 @@ extension PermissionGuideStrings {
         privacy: "隱私權與安全性",
         appControlTitle: "控制 App",
         appControl: "覆蓋系統與App防護",
-        chooseApps: "選擇允許 Flower 控制的 App。",
+        chooseApps: "選擇允許 Boulder 控制的 App。",
         diskScan: "你可以將受保護的檔案夾納入掃描。",
         diskFailure: "你可能需要允許取用這些項目所在的檔案夾。",
-        diskHint: "如果列表中沒有 Flower，請按一下「+」來加入。若可選擇檔案夾，請只選擇所需的檔案夾。",
+        diskHint: "如果列表中沒有 Boulder，請按一下「+」來加入。若可選擇檔案夾，請只選擇所需的檔案夾。",
         trashHint: "在 Finder 中將 App 移到垃圾桶時開啟移除器。需要垃圾桶取用權限。"
     )
 
     static let zhHK = PermissionGuideStrings(
         title: "只差一步",
         stepOpen: "macOS 已開啟系統設定的對應清單。",
-        stepToggle: "在清單中開啟 Flower。",
+        stepToggle: "在清單中開啟 Boulder。",
         stepReturn: "回到這裡，本卡片會自動察覺。",
         waiting: "正在等待權限…",
         granted: "已授予權限！",
@@ -455,10 +455,10 @@ extension PermissionGuideStrings {
         privacy: "私隱與保安",
         appControlTitle: "控制 App",
         appControl: "系統與App保護覆蓋",
-        chooseApps: "選擇允許 Flower 控制的 App。",
+        chooseApps: "選擇允許 Boulder 控制的 App。",
         diskScan: "你可以將受保護的資料夾納入掃描。",
         diskFailure: "你可能需要允許取用這些項目所在的資料夾。",
-        diskHint: "如果列表中沒有 Flower，請按一下「+」來加入。若可選擇資料夾，請只選擇所需的資料夾。",
+        diskHint: "如果列表中沒有 Boulder，請按一下「+」來加入。若可選擇資料夾，請只選擇所需的資料夾。",
         trashHint: "在 Finder 中將 App 移到垃圾桶時開啟解除安裝器。需要垃圾桶取用權限。"
     )
 }

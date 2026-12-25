@@ -62,7 +62,7 @@ struct ClipboardHistoryAccessTests {
         let clock = TestClock()
         let deadlines = ManualDeadlineScheduler(clock: clock)
         let lane = GeneralPasteboardAccess(
-            label: "Flower.Tests.ClipboardDeadline",
+            label: "Boulder.Tests.ClipboardDeadline",
             now: clock.read,
             scheduleDeadline: deadlines.schedule
         )

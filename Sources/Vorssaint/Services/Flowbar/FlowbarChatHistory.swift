@@ -20,7 +20,7 @@ struct FlowbarSavedChat: Identifiable, Codable {
 final class FlowbarChatHistory: ObservableObject {
     static let shared = FlowbarChatHistory()
 
-    private static let limit = 40
+    private static let limit = 150
 
     @Published private(set) var chats: [FlowbarSavedChat] = []
 
@@ -44,11 +44,16 @@ final class FlowbarChatHistory: ObservableObject {
         let plain = messages.map { message in
             FlowbarChatMessage(id: message.id, role: message.role, senderName: message.senderName,
                                provider: message.provider, text: message.text, timestamp: message.timestamp,
-                               agentName: message.agentName)
+                               agentName: message.agentName, actions: message.actions, poweredBy: message.poweredBy)
         }
         chats.removeAll { $0.id == id }
         chats.insert(FlowbarSavedChat(id: id, provider: provider, date: Date(), messages: plain), at: 0)
         chats = Array(chats.prefix(Self.limit))
+        write()
+    }
+
+    func remove(_ id: UUID) {
+        chats.removeAll { $0.id == id }
         write()
     }
 

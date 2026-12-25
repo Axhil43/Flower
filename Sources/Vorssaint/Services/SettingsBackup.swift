@@ -14,7 +14,7 @@ enum SettingsBackup {
     @discardableResult
     static func runExportPanel() -> Bool? {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Flower Settings.plist"
+        panel.nameFieldStringValue = "Boulder Settings.plist"
         panel.allowedContentTypes = [.propertyList]
         panel.canCreateDirectories = true
         NSApp.activate(ignoringOtherApps: true)
@@ -224,7 +224,7 @@ enum SettingsBackup {
                 failCommand("quit the app before importing settings")
             }
             guard let settings = readSettings(at: URL(fileURLWithPath: path)) else {
-                failCommand("\(path) is not a valid Flower backup")
+                failCommand("\(path) is not a valid Boulder backup")
             }
             Defaults.register()
             apply(settings: settings)

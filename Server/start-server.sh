@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Runs the Flower message server and, if Tailscale is installed, gives it an
+# Runs the Boulder message server and, if Tailscale is installed, gives it an
 # https:// address that friends can reach. Stop with Control-C.
 set -u
 cd "$(dirname "$0")" || exit 1

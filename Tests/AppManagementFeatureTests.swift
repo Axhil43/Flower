@@ -262,7 +262,7 @@ enum AppManagementFeatureTests {
         suite.expect(captureWindow("screencapture", 1498)
                 && captureWindow("screencaptureui", 1498)
                 && !captureWindow("Screenshot", 1498)
-                && !captureWindow("Flower", 1498),
+                && !captureWindow("Boulder", 1498),
                "capture window candidates belong to a native capture process")
         suite.expect(!captureWindow("screencapture", 0)
                 && !captureWindow("screencaptureui", 25)

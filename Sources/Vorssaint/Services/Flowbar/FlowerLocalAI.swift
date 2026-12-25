@@ -5,14 +5,22 @@ import AppKit
 import Foundation
 import Vision
 
-/// What answers as Flower AI on this Mac.
+/// What answers as Boulder AI on this Mac.
 enum FlowerLocalEngine: String, CaseIterable {
-    /// Flower's own trained adapter on a small Qwen model.
+    /// Whichever AI is connected, with nothing to download.
+    case online
+    /// Boulder's own trained adapter on a small Qwen model.
     case trained
     /// Any model in Ollama.
     case ollama
 
-    var label: String { self == .trained ? "My trained Flower" : "Ollama" }
+    var label: String {
+        switch self {
+        case .online: return "No download"
+        case .trained: return "My trained AI"
+        case .ollama: return "Ollama"
+        }
+    }
 }
 
 /// Sets up, trains and runs the AI that lives on this Mac.
@@ -58,7 +66,7 @@ final class FlowerLocalAI: ObservableObject {
     private static var shipped: URL? { Bundle.main.resourceURL?.appendingPathComponent("FlowerModel", isDirectory: true) }
     private static var python: URL { root.appendingPathComponent("runtime/bin/python") }
     private static var base: URL { root.appendingPathComponent("models/base", isDirectory: true) }
-    /// The user's own training, if there is any, otherwise the one that came with Flower.
+    /// The user's own training, if there is any, otherwise the one that came with Boulder.
     private static var trainedAdapter: URL { root.appendingPathComponent("adapters-mine", isDirectory: true) }
     private static var adapter: URL {
         if hasWeights(trainedAdapter) { return trainedAdapter }
@@ -88,7 +96,7 @@ final class FlowerLocalAI: ObservableObject {
             #else
             guard let shipped = Self.shipped,
                   FileManager.default.fileExists(atPath: shipped.appendingPathComponent("setup.sh").path) else {
-                throw Failure(errorDescription: "This copy of Flower came without its model. Build it again.")
+                throw Failure(errorDescription: "This copy of Boulder came without its model. Build it again.")
             }
             let home = URL(fileURLWithPath: NSHomeDirectory())
             let free = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
@@ -106,7 +114,7 @@ final class FlowerLocalAI: ObservableObject {
         }
     }
 
-    /// Trains Flower again on its own examples plus everything it was taught.
+    /// Trains Boulder again on its own examples plus everything it was taught.
     @MainActor
     func train() async {
         await run("Preparing your examples…") {
@@ -129,7 +137,7 @@ final class FlowerLocalAI: ObservableObject {
                     ["role": "assistant", "content": example.answer]
                 ]]
                 let line = String(decoding: try JSONSerialization.data(withJSONObject: row), as: UTF8.self)
-                // Taught answers count more than the examples Flower came with.
+                // Taught answers count more than the examples Boulder came with.
                 lines += [line, line, line]
             }
             try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: data.appendingPathComponent("train.jsonl"))
@@ -157,7 +165,7 @@ final class FlowerLocalAI: ObservableObject {
         }
     }
 
-    /// Goes back to the training that came with Flower.
+    /// Goes back to the training that came with Boulder.
     @MainActor
     func forgetTraining() {
         guard step == nil else { return }
@@ -182,16 +190,16 @@ final class FlowerLocalAI: ObservableObject {
     @MainActor
     func trainedAddress() async throws -> String {
         guard Self.isInstalled else {
-            throw Failure(errorDescription: "Flower AI is not set up yet. Open Settings and press Set up.")
+            throw Failure(errorDescription: "Boulder AI is not set up yet. Open Settings and press Set up.")
         }
-        guard step == nil else { throw Failure(errorDescription: "Flower is still training. Ask again when it is done.") }
+        guard step == nil else { throw Failure(errorDescription: "Boulder is still training. Ask again when it is done.") }
         stopTimer?.invalidate()
         // Frees about a gigabyte of memory once nobody has asked for a while.
         stopTimer = Timer.scheduledTimer(withTimeInterval: 1200, repeats: false) { [weak self] _ in self?.stopServer() }
 
         let address = "http://127.0.0.1:\(Self.port)/v1"
         if server?.isRunning != true {
-            // Left over from a Flower that did not quit normally.
+            // Left over from a Boulder that did not quit normally.
             let sweep = Process()
             sweep.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
             sweep.arguments = ["-f", "mlx_lm server .*--port \(Self.port)"]
@@ -210,14 +218,14 @@ final class FlowerLocalAI: ObservableObject {
         guard let check = URL(string: "http://127.0.0.1:\(Self.port)/health") else { throw FlowbarAIError.invalidProvider }
         for _ in 0..<240 {
             guard server?.isRunning == true else {
-                throw Failure(errorDescription: "Flower's model could not start. Press Set up again in Settings.")
+                throw Failure(errorDescription: "Boulder's model could not start. Press Set up again in Settings.")
             }
             if let (_, response) = try? await URLSession.shared.data(from: check),
                (response as? HTTPURLResponse)?.statusCode == 200 { return address }
             try await Task.sleep(nanoseconds: 500_000_000)
         }
         stopServer()
-        throw Failure(errorDescription: "Flower's model took too long to start. Try again.")
+        throw Failure(errorDescription: "Boulder's model took too long to start. Try again.")
     }
 
     private func stopServer() {

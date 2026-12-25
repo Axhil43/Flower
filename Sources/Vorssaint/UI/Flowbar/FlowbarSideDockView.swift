@@ -19,6 +19,8 @@ struct FlowbarSideDockView: View {
                 switch dock.selectedTab {
                 case .map: FlowbarMapWheelView()
                 case .chat: FlowbarAIChatView()
+                case .code: BoulderCodeView()
+                case .notes: BoulderNotesView()
                 case .teach: FlowbarTeachView()
                 case .server: FlowbarDCServerView()
                 case .tutors: FlowbarTutorsView()
@@ -54,8 +56,9 @@ struct FlowbarSideDockView: View {
 
     private var header: some View {
         HStack(spacing: 4) {
+            FlowerBotFace(size: 34)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Flower")
+                Text("Boulder")
                     .font(.system(size: 15, weight: .semibold))
                 Text(settings.configuredModelCount == 1 ? "1 AI connected" : "\(settings.configuredModelCount) AIs connected")
                     .font(.system(size: 11))
@@ -93,12 +96,35 @@ struct FlowbarSideDockView: View {
     }
 
     private var tabBar: some View {
-        FlowerSegments(
-            options: FlowbarSideTab.allCases.filter { $0 != .keys }.map { (value: $0, label: $0.label) },
-            selection: dock.selectedTab
-        ) { dock.selectedTab = $0 }
-        .padding(.horizontal, FlowerStyle.pad)
-        .padding(.bottom, 10)
+        HStack(spacing: 1) {
+            ForEach(FlowbarSideTab.allCases.filter { $0 != .keys }) { tab in
+                let selected = dock.selectedTab == tab
+                Button {
+                    if !selected { FlowerHaptics.tap() }
+                    dock.selectedTab = tab
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.symbol)
+                            .font(.system(size: 13, weight: .medium))
+                            .frame(height: 16)
+                        Text(tab.label)
+                            .font(.system(size: 9.5, weight: selected ? .semibold : .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .foregroundStyle(Color.white.opacity(selected ? 1 : 0.75))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(selected ? Color.white.opacity(0.22) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 9)
     }
 
     @ViewBuilder

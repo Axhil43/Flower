@@ -8,7 +8,7 @@ import LocalAuthentication
 enum FlowbarServerMode: String, CaseIterable {
     /// Notes kept on this Mac, encrypted.
     case local
-    /// A shared Flower server that the developer controls.
+    /// A shared Boulder server that the developer controls.
     case team
 }
 
@@ -201,7 +201,7 @@ final class FlowbarDCServerStore: ObservableObject {
         authContext = context
         let requested = session
         context.evaluatePolicy(.deviceOwnerAuthentication,
-                               localizedReason: "open your Flower messages") { [weak self] success, _ in
+                               localizedReason: "open your Boulder messages") { [weak self] success, _ in
             DispatchQueue.main.async {
                 // A lock while the prompt was up has already cancelled this request.
                 guard let self, self.authContext === context, requested == self.session else { return }
@@ -499,7 +499,7 @@ final class FlowbarDCServerStore: ObservableObject {
 
     // MARK: - Shared server
 
-    /// Makes a username on the server this copy of Flower was built for.
+    /// Makes a username on the server this copy of Boulder was built for.
     func signUp(name: String) {
         guard let home = FlowbarServerClient.Home.current else { return }
         enter(address: home.address) { try await $0.signUp(key: home.key, name: name) }
@@ -588,7 +588,7 @@ final class FlowbarDCServerStore: ObservableObject {
         withTeam { client in
             let code = try await client.invite()
             return { _ in
-                done("Join me on Flower. In the app, open Messages, then People, and paste this link: \(address)/join#\(code)")
+                done("Join me on Boulder. In the app, open Messages, then People, and paste this link: \(address)/join#\(code)")
             }
         }
     }
@@ -824,7 +824,7 @@ final class FlowbarDCServerStore: ObservableObject {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         let payload: [String: Any] = [
-            "username": "Flower · #\(channel) · \(author)",
+            "username": "Boulder · #\(channel) · \(author)",
             "content": String(text.prefix(1900))
         ]
         request.httpBody = try? JSONSerialization.data(withJSONObject: payload)

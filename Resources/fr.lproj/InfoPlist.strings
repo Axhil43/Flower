@@ -1,27 +1,28 @@
 /* macOS Automation permission prompt. */
-"NSAppleEventsUsageDescription" = "Flower utilise Automatisation pour déplacer des fichiers, placer des éléments dans la Corbeille, ouvrir les commandes demandées et contrôler la lecture dans vos apps multimédias.";
+"NSAppleEventsUsageDescription" = "Boulder utilise Automatisation pour déplacer des fichiers, placer des éléments dans la Corbeille, ouvrir les commandes demandées et contrôler la lecture dans vos apps multimédias.";
 
 /* macOS Screen & System Audio Recording permission prompt. */
-"NSAudioCaptureUsageDescription" = "Flower utilise le son des apps pour le mixeur de volume et les barres de musique de Dynamic Island. Vous choisissez si vous voulez enregistrer le son du Mac seul ou avec l’écran, le diffuser via AirPlay ou partager un enregistrement.";
+"NSAudioCaptureUsageDescription" = "Boulder utilise le son des apps pour le mixeur de volume et les barres de musique de Dynamic Island. Vous choisissez si vous voulez enregistrer le son du Mac seul ou avec l’écran, le diffuser via AirPlay ou partager un enregistrement.";
 
 /* macOS Bluetooth permission prompt. */
-"NSBluetoothAlwaysUsageDescription" = "Flower utilise le Bluetooth uniquement pour lire la batterie des périphériques connectés. Rien ne quitte votre Mac.";
+"NSBluetoothAlwaysUsageDescription" = "Boulder utilise le Bluetooth uniquement pour lire la batterie des périphériques connectés. Rien ne quitte votre Mac.";
 
 /* macOS Microphone permission prompt. */
-"NSMicrophoneUsageDescription" = "Flower utilise le micro uniquement si vous l’activez pour enregistrer le son seul ou avec l’écran. Vous choisissez de partager ou non l’enregistrement. Quand vous créez un lien temporaire, la vidéo est envoyée avec le son que vous avez conservé.";
+"NSMicrophoneUsageDescription" = "Boulder utilise le micro uniquement si vous l’activez pour enregistrer le son seul ou avec l’écran. Vous choisissez de partager ou non l’enregistrement. Quand vous créez un lien temporaire, la vidéo est envoyée avec le son que vous avez conservé.";
 
 /* macOS Camera permission prompt. */
-"NSCameraUsageDescription" = "Flower affiche votre caméra uniquement dans la fenêtre d'aperçu que vous ouvrez, pour vérifier votre apparence avant un appel. Rien n'est enregistré et rien ne quitte votre Mac.";
+"NSCameraUsageDescription" = "Boulder affiche votre caméra uniquement dans la fenêtre d'aperçu que vous ouvrez, pour vérifier votre apparence avant un appel. Rien n'est enregistré et rien ne quitte votre Mac.";
 
 /* macOS Downloads folder permission prompt. */
-"NSDownloadsFolderUsageDescription" = "Flower consulte les métadonnées locales de Téléchargements pour examiner, organiser ou placer dans la Corbeille uniquement les fichiers WhatsApp confirmés que vous choisissez. Nettoyage cherche aussi les captures d’écran oubliées si vous les enregistrez ici.";
+"NSDownloadsFolderUsageDescription" = "Boulder consulte les métadonnées locales de Téléchargements pour examiner, organiser ou placer dans la Corbeille uniquement les fichiers WhatsApp confirmés que vous choisissez. Nettoyage cherche aussi les captures d’écran oubliées si vous les enregistrez ici.";
 
 /* macOS user-selected organizer destination prompts. */
-"NSDesktopFolderUsageDescription" = "Flower organise les téléchargements WhatsApp confirmés dans un dossier de destination que vous choisissez explicitement. Nettoyage cherche aussi les captures d’écran oubliées si vous les enregistrez ici.";
-"NSDocumentsFolderUsageDescription" = "Flower organise les téléchargements WhatsApp confirmés dans un dossier de destination que vous choisissez explicitement. Nettoyage cherche aussi les captures d’écran oubliées si vous les enregistrez ici.";
-"NSNetworkVolumesUsageDescription" = "Flower organise les téléchargements WhatsApp confirmés dans un dossier de destination que vous choisissez explicitement. Nettoyage cherche aussi les captures d’écran oubliées si vous les enregistrez ici.";
-"NSRemovableVolumesUsageDescription" = "Flower organise les téléchargements WhatsApp confirmés dans un dossier de destination que vous choisissez explicitement. Nettoyage cherche aussi les captures d’écran oubliées si vous les enregistrez ici.";
+"NSDesktopFolderUsageDescription" = "Boulder organise les téléchargements WhatsApp confirmés dans un dossier de destination que vous choisissez explicitement. Nettoyage cherche aussi les captures d’écran oubliées si vous les enregistrez ici.";
+"NSDocumentsFolderUsageDescription" = "Boulder organise les téléchargements WhatsApp confirmés dans un dossier de destination que vous choisissez explicitement. Nettoyage cherche aussi les captures d’écran oubliées si vous les enregistrez ici.";
+"NSNetworkVolumesUsageDescription" = "Boulder organise les téléchargements WhatsApp confirmés dans un dossier de destination que vous choisissez explicitement. Nettoyage cherche aussi les captures d’écran oubliées si vous les enregistrez ici.";
+"NSRemovableVolumesUsageDescription" = "Boulder organise les téléchargements WhatsApp confirmés dans un dossier de destination que vous choisissez explicitement. Nettoyage cherche aussi les captures d’écran oubliées si vous les enregistrez ici.";
 "NSCalendarsFullAccessUsageDescription" = "Affiche vos prochains rendez-vous en haut de l’écran. Les événements du calendrier restent sur ce Mac.";
 
 /* macOS Speech Recognition permission prompt. */
-"NSSpeechRecognitionUsageDescription" = "Flower convertit vos paroles en texte lorsque vous appuyez sur le bouton du micro dans Flower. Si votre langue ne peut pas être reconnue sur ce Mac, Apple reçoit l’audio.";
+"NSSpeechRecognitionUsageDescription" = "Boulder convertit vos paroles en texte lorsque vous appuyez sur le bouton du micro dans Boulder. Si votre langue ne peut pas être reconnue sur ce Mac, Apple reçoit l’audio.";
+"NSRemindersFullAccessUsageDescription" = "Boulder ajoute un rappel lorsque vous appuyez sur un bouton qui en propose un.";

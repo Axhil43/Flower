@@ -581,7 +581,7 @@ enum PointerInputFeatureTests {
                "launch, termination and mounted-volume changes refresh registered web handlers")
         suite.expect(MouseNavigationSupport.shouldRefreshWebHandlers(
             isApplicationActivation: true, activatedPID: 41, ownPID: 41),
-               "activating Flower refreshes registered web handlers")
+               "activating Boulder refreshes registered web handlers")
         suite.expect(!MouseNavigationSupport.shouldRefreshWebHandlers(
             isApplicationActivation: true, activatedPID: 42, ownPID: 41),
                "activating another app does not repeat the handler lookup")
@@ -3038,7 +3038,7 @@ enum PointerInputFeatureTests {
                 ),
                "a stop or replaced event tap invalidates a queued Super key mapping")
         let token = UUID()
-        let arguments = ["Flower", SuperKeyMappingGuard.cleanupArgument]
+        let arguments = ["Boulder", SuperKeyMappingGuard.cleanupArgument]
         let request = SuperKeyMappingGuard.cleanupRequest(in: arguments + ["rightCommand", token.uuidString])
         suite.expect(request?.source == .rightCommand && request?.token == token
                 && SuperKeyMappingGuard.cleanupRequest(in: arguments + ["capsLock"]) == nil
@@ -4573,7 +4573,7 @@ enum PointerInputFeatureTests {
         suite.expect(!QuitProtectionSupport.opensNativeSwitcher(keyCode: 48, flags: .maskCommand, entries: [
                     LiveSystemShortcut(id: 1, shortcut: commandTab, enabled: false),
                 ]),
-               "⌘Tab with the system row off, as the App Switcher's take-over leaves it, opens Flower's switcher only")
+               "⌘Tab with the system row off, as the App Switcher's take-over leaves it, opens Boulder's switcher only")
         suite.expect(QuitProtectionSupport.opensNativeSwitcher(keyCode: 50, flags: .maskCommand, entries: [
                     LiveSystemShortcut(id: 1, shortcut: GlobalShortcut(keyCode: 50, modifiers: [.command]),
                                        enabled: true),

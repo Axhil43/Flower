@@ -92,8 +92,8 @@ extension SuperKeyStrings {
         soloInputSource: "Switch input source; hold for Caps Lock",
         mappingForeignMapping: "Another app’s key mapping uses the selected key. Remove it in that app: quitting it is not enough.",
         mappingSystemRefused: "macOS refused the key mapping. Reconnect the keyboard or restart the Mac, then switch this on again.",
-        keyboardTapRefused: "macOS would not let Flower watch the keyboard.",
-        keyboardTapRetry: " Turn Flower off and on in System Settings › Privacy & Security › Accessibility, then switch this on again."
+        keyboardTapRefused: "macOS would not let Boulder watch the keyboard.",
+        keyboardTapRetry: " Turn Boulder off and on in System Settings › Privacy & Security › Accessibility, then switch this on again."
     )
 
     static let nl = SuperKeyStrings(
@@ -117,8 +117,8 @@ extension SuperKeyStrings {
         soloInputSource: "Wissel invoerbron; houd ingedrukt voor Caps Lock",
         mappingForeignMapping: "Een toetstoewijzing van een andere app gebruikt de gekozen toets. Verwijder deze in die app: de app stoppen is niet genoeg.",
         mappingSystemRefused: "macOS heeft de toetstoewijzing geweigerd. Sluit het toetsenbord opnieuw aan of herstart de Mac en schakel dit daarna opnieuw in.",
-        keyboardTapRefused: "macOS liet Flower het toetsenbord niet volgen.",
-        keyboardTapRetry: " Schakel Flower uit en in bij Systeeminstellingen › Privacy en beveiliging › Toegankelijkheid en schakel dit daarna opnieuw in."
+        keyboardTapRefused: "macOS liet Boulder het toetsenbord niet volgen.",
+        keyboardTapRetry: " Schakel Boulder uit en in bij Systeeminstellingen › Privacy en beveiliging › Toegankelijkheid en schakel dit daarna opnieuw in."
     )
 
     static let ptBR = SuperKeyStrings(
@@ -142,8 +142,8 @@ extension SuperKeyStrings {
         soloInputSource: "Trocar fonte de entrada; segure para Caps Lock",
         mappingForeignMapping: "O mapeamento de outro app usa a tecla selecionada. Remova-o naquele app: sair dele não basta.",
         mappingSystemRefused: "O macOS recusou o mapeamento de teclas. Reconecte o teclado ou reinicie o Mac e ligue isto de novo.",
-        keyboardTapRefused: "O macOS não deixou o Flower observar o teclado.",
-        keyboardTapRetry: " Desligue e ligue o Flower em Ajustes do Sistema › Privacidade e Segurança › Acessibilidade e ligue isto de novo."
+        keyboardTapRefused: "O macOS não deixou o Boulder observar o teclado.",
+        keyboardTapRetry: " Desligue e ligue o Boulder em Ajustes do Sistema › Privacidade e Segurança › Acessibilidade e ligue isto de novo."
     )
 
     static let tr = SuperKeyStrings(
@@ -167,8 +167,8 @@ extension SuperKeyStrings {
         soloInputSource: "Giriş kaynağını değiştir; Caps Lock için basılı tut",
         mappingForeignMapping: "Başka bir uygulamanın tuş eşlemesi seçili tuşu kullanıyor. Eşlemeyi o uygulamada kaldırın: çıkmak yetmez.",
         mappingSystemRefused: "macOS tuş eşlemesini kabul etmedi. Klavyeyi yeniden bağlayın veya Mac’i yeniden başlatın, sonra bunu tekrar açın.",
-        keyboardTapRefused: "macOS, Flower’in klavyeyi izlemesine izin vermedi.",
-        keyboardTapRetry: " Sistem Ayarları › Gizlilik ve Güvenlik › Erişilebilirlik bölümünde Flower’i kapatıp açın, sonra bunu tekrar açın."
+        keyboardTapRefused: "macOS, Boulder’in klavyeyi izlemesine izin vermedi.",
+        keyboardTapRetry: " Sistem Ayarları › Gizlilik ve Güvenlik › Erişilebilirlik bölümünde Boulder’i kapatıp açın, sonra bunu tekrar açın."
     )
 
     static let ru = SuperKeyStrings(
@@ -192,8 +192,8 @@ extension SuperKeyStrings {
         soloInputSource: "Сменить источник ввода; удерживать для Caps Lock",
         mappingForeignMapping: "Другая программа переназначила выбранную клавишу. Удалите назначение в той программе: завершить её недостаточно.",
         mappingSystemRefused: "macOS отклонил переназначение клавиш. Переподключите клавиатуру или перезапустите Mac и включите это снова.",
-        keyboardTapRefused: "macOS не разрешил Flower следить за клавиатурой.",
-        keyboardTapRetry: " Выключите и снова включите Flower в Системных настройках › Конфиденциальность и безопасность › Универсальный доступ и включите это снова."
+        keyboardTapRefused: "macOS не разрешил Boulder следить за клавиатурой.",
+        keyboardTapRetry: " Выключите и снова включите Boulder в Системных настройках › Конфиденциальность и безопасность › Универсальный доступ и включите это снова."
     )
 
     static let es = SuperKeyStrings(
@@ -217,8 +217,8 @@ extension SuperKeyStrings {
         soloInputSource: "Cambiar fuente de entrada; mantener para Bloq Mayús",
         mappingForeignMapping: "La reasignación de otra app usa la tecla seleccionada. Elimínala en esa app: salir de ella no basta.",
         mappingSystemRefused: "macOS rechazó la reasignación de teclas. Vuelve a conectar el teclado o reinicia el Mac y activa esto de nuevo.",
-        keyboardTapRefused: "macOS no dejó que Flower vigilara el teclado.",
-        keyboardTapRetry: " Desactiva y vuelve a activar Flower en Ajustes del Sistema › Privacidad y seguridad › Accesibilidad y activa esto de nuevo."
+        keyboardTapRefused: "macOS no dejó que Boulder vigilara el teclado.",
+        keyboardTapRetry: " Desactiva y vuelve a activar Boulder en Ajustes del Sistema › Privacidad y seguridad › Accesibilidad y activa esto de nuevo."
     )
 
     static let ca = SuperKeyStrings(
@@ -242,8 +242,8 @@ extension SuperKeyStrings {
         soloInputSource: "Canvia la font d’entrada; mantén la tecla premuda per bloquejar les majúscules",
         mappingForeignMapping: "L’assignació de tecles d’una altra app utilitza la tecla seleccionada. Elimina-la en aquella app: no n’hi ha prou de sortir-ne.",
         mappingSystemRefused: "El macOS ha rebutjat l’assignació de tecles. Torna a connectar el teclat o reinicia el Mac i, després, torna a activar aquesta opció.",
-        keyboardTapRefused: "El macOS no ha permès que el Flower supervisi el teclat.",
-        keyboardTapRetry: " Desactiva i torna a activar el Flower a l’app Configuració del Sistema › Privacitat i seguretat › Accessibilitat i, després, torna a activar aquesta opció."
+        keyboardTapRefused: "El macOS no ha permès que el Boulder supervisi el teclat.",
+        keyboardTapRetry: " Desactiva i torna a activar el Boulder a l’app Configuració del Sistema › Privacitat i seguretat › Accessibilitat i, després, torna a activar aquesta opció."
     )
 
     static let sk = SuperKeyStrings(
@@ -268,7 +268,7 @@ extension SuperKeyStrings {
         mappingForeignMapping: "Mapovanie klávesov inej aplikácie používa vybraný kláves. Odstráňte ho v tejto aplikácii: samotné ukončenie nestačí.",
         mappingSystemRefused: "macOS odmietol mapovanie klávesov. Znova pripojte klávesnicu alebo reštartujte Mac a potom to znova zapnite.",
         keyboardTapRefused: "macOS nedovolil Vorssaintu sledovať klávesnicu.",
-        keyboardTapRetry: " Flower vypnite a zapnite v Systémových nastaveniach › Súkromie a bezpečnosť › Prístupnosť a potom túto voľbu znova zapnite."
+        keyboardTapRetry: " Boulder vypnite a zapnite v Systémových nastaveniach › Súkromie a bezpečnosť › Prístupnosť a potom túto voľbu znova zapnite."
     )
 
     static let cs = SuperKeyStrings(
@@ -293,7 +293,7 @@ extension SuperKeyStrings {
         mappingForeignMapping: "Mapování kláves jiné aplikace používá vybranou klávesu. Odstraňte ho v té aplikaci: samotné ukončení nestačí.",
         mappingSystemRefused: "macOS odmítl mapování kláves. Znovu připojte klávesnici nebo restartujte Mac a potom to znovu zapněte.",
         keyboardTapRefused: "macOS nedovolil Vorssaintu sledovat klávesnici.",
-        keyboardTapRetry: " Flower vypněte a zapněte v Nastavení systému › Soukromí a zabezpečení › Zpřístupnění a potom tuto volbu znovu zapněte."
+        keyboardTapRetry: " Boulder vypněte a zapněte v Nastavení systému › Soukromí a zabezpečení › Zpřístupnění a potom tuto volbu znovu zapněte."
     )
 
     static let de = SuperKeyStrings(
@@ -317,8 +317,8 @@ extension SuperKeyStrings {
         soloInputSource: "Eingabequelle wechseln; für Feststelltaste halten",
         mappingForeignMapping: "Die Tastenbelegung einer anderen App verwendet die ausgewählte Taste. Entferne sie in dieser App: Beenden reicht nicht.",
         mappingSystemRefused: "macOS hat die Tastenbelegung abgelehnt. Schließe die Tastatur neu an oder starte den Mac neu und schalte dies wieder ein.",
-        keyboardTapRefused: "macOS hat Flower nicht erlaubt, die Tastatur zu beobachten.",
-        keyboardTapRetry: " Schalte Flower unter Systemeinstellungen › Datenschutz & Sicherheit › Bedienungshilfen aus und wieder ein und schalte dies dann wieder ein."
+        keyboardTapRefused: "macOS hat Boulder nicht erlaubt, die Tastatur zu beobachten.",
+        keyboardTapRetry: " Schalte Boulder unter Systemeinstellungen › Datenschutz & Sicherheit › Bedienungshilfen aus und wieder ein und schalte dies dann wieder ein."
     )
 
     static let fr = SuperKeyStrings(
@@ -342,8 +342,8 @@ extension SuperKeyStrings {
         soloInputSource: "Changer de source d’entrée\u{00A0}; maintenir pour Verr. Maj",
         mappingForeignMapping: "Le remappage d’une autre app utilise la touche sélectionnée. Supprimez-le dans cette app\u{00A0}: la quitter ne suffit pas.",
         mappingSystemRefused: "macOS a refusé le remappage. Rebranchez le clavier ou redémarrez le Mac, puis réactivez ceci.",
-        keyboardTapRefused: "macOS n’a pas autorisé Flower à surveiller le clavier.",
-        keyboardTapRetry: " Désactivez puis réactivez Flower dans Réglages Système › Confidentialité et sécurité › Accessibilité, puis réactivez ceci."
+        keyboardTapRefused: "macOS n’a pas autorisé Boulder à surveiller le clavier.",
+        keyboardTapRetry: " Désactivez puis réactivez Boulder dans Réglages Système › Confidentialité et sécurité › Accessibilité, puis réactivez ceci."
     )
 
     static let it = SuperKeyStrings(
@@ -367,8 +367,8 @@ extension SuperKeyStrings {
         soloInputSource: "Cambia sorgente di input; tieni premuto per Blocco Maiuscole",
         mappingForeignMapping: "La rimappatura di un’altra app usa il tasto selezionato. Rimuovila in quell’app: chiuderla non basta.",
         mappingSystemRefused: "macOS ha rifiutato la rimappatura. Ricollega la tastiera o riavvia il Mac, poi riattiva questa funzione.",
-        keyboardTapRefused: "macOS non ha permesso a Flower di osservare la tastiera.",
-        keyboardTapRetry: " Disattiva e riattiva Flower in Impostazioni di Sistema › Privacy e sicurezza › Accessibilità, poi riattiva questa funzione."
+        keyboardTapRefused: "macOS non ha permesso a Boulder di osservare la tastiera.",
+        keyboardTapRetry: " Disattiva e riattiva Boulder in Impostazioni di Sistema › Privacy e sicurezza › Accessibilità, poi riattiva questa funzione."
     )
 
     static let ja = SuperKeyStrings(
@@ -392,8 +392,8 @@ extension SuperKeyStrings {
         soloInputSource: "入力ソースを切り替え（長押しで Caps Lock）",
         mappingForeignMapping: "他のアプリのキー割り当てが選択したキーを使っています。そのアプリで割り当てを削除してください。終了するだけでは残ります。",
         mappingSystemRefused: "macOS がキー割り当てを受け付けませんでした。キーボードを接続し直すか Mac を再起動してから、もう一度オンにしてください。",
-        keyboardTapRefused: "macOS が Flower にキーボードの監視を許可しませんでした。",
-        keyboardTapRetry: "システム設定 › プライバシーとセキュリティ › アクセシビリティで Flower をオフにしてからオンに戻し、もう一度オンにしてください。"
+        keyboardTapRefused: "macOS が Boulder にキーボードの監視を許可しませんでした。",
+        keyboardTapRetry: "システム設定 › プライバシーとセキュリティ › アクセシビリティで Boulder をオフにしてからオンに戻し、もう一度オンにしてください。"
     )
 
     static let ko = SuperKeyStrings(
@@ -442,8 +442,8 @@ extension SuperKeyStrings {
         soloInputSource: "切换输入法；长按开关大写锁定",
         mappingForeignMapping: "另一个 App 的按键映射使用了所选按键。请在那个 App 里删除映射：仅退出它并不够。",
         mappingSystemRefused: "macOS 拒绝了按键映射。请重新连接键盘或重启 Mac，然后重新打开此功能。",
-        keyboardTapRefused: "macOS 不允许 Flower 监听键盘。",
-        keyboardTapRetry: "请在系统设置 › 隐私与安全性 › 辅助功能中关闭再打开 Flower，然后重新打开此功能。"
+        keyboardTapRefused: "macOS 不允许 Boulder 监听键盘。",
+        keyboardTapRetry: "请在系统设置 › 隐私与安全性 › 辅助功能中关闭再打开 Boulder，然后重新打开此功能。"
     )
 
     static let zhTW = SuperKeyStrings(
@@ -467,8 +467,8 @@ extension SuperKeyStrings {
         soloInputSource: "切換輸入法；長按切換大寫鎖定",
         mappingForeignMapping: "另一個 App 的按鍵對應使用了所選按鍵。請在那個 App 裡移除對應：只結束它並不夠。",
         mappingSystemRefused: "macOS 拒絕了按鍵對應。請重新連接鍵盤或重新啟動 Mac，然後重新開啟此功能。",
-        keyboardTapRefused: "macOS 不允許 Flower 監聽鍵盤。",
-        keyboardTapRetry: "請在系統設定 › 隱私權與安全性 › 輔助使用中關閉再開啟 Flower，然後重新開啟此功能。"
+        keyboardTapRefused: "macOS 不允許 Boulder 監聽鍵盤。",
+        keyboardTapRetry: "請在系統設定 › 隱私權與安全性 › 輔助使用中關閉再開啟 Boulder，然後重新開啟此功能。"
     )
 
     static let zhHK = SuperKeyStrings(
@@ -492,8 +492,8 @@ extension SuperKeyStrings {
         soloInputSource: "切換輸入法；長撳切換大寫鎖定",
         mappingForeignMapping: "另一個 App 嘅按鍵對應用咗所選按鍵。請喺嗰個 App 度移除對應：淨係結束佢唔夠。",
         mappingSystemRefused: "macOS 拒絕咗按鍵對應。請重新接駁鍵盤或者重新啟動 Mac，然後重新開啟呢個功能。",
-        keyboardTapRefused: "macOS 唔俾 Flower 監聽鍵盤。",
-        keyboardTapRetry: "請喺系統設定 › 隱私權與安全性 › 輔助使用入面關閉再開啟 Flower，然後重新開啟呢個功能。"
+        keyboardTapRefused: "macOS 唔俾 Boulder 監聽鍵盤。",
+        keyboardTapRetry: "請喺系統設定 › 隱私權與安全性 › 輔助使用入面關閉再開啟 Boulder，然後重新開啟呢個功能。"
     )
     static let uk = SuperKeyStrings(
         pageTitle: "Супер-клавіша",
@@ -516,7 +516,7 @@ extension SuperKeyStrings {
         soloInputSource: "Перемикати джерело вводу; утримувати для Caps Lock",
         mappingForeignMapping: "Прив’язка клавіш іншої програми використовує обрану клавішу. Видаліть її у тій програмі: просто закрити її недостатньо.",
         mappingSystemRefused: "macOS відхилила прив’язку клавіш. Перепідключіть клавіатуру або перезавантажте Mac, потім увімкніть знову.",
-        keyboardTapRefused: "macOS не дозволила Flower стежити за клавіатурою.",
-        keyboardTapRetry: " Вимкніть і знову ввімкніть Flower у розділі «Системні параметри › Приватність і безпека › Доступність», а потім знову ввімкніть цю функцію."
+        keyboardTapRefused: "macOS не дозволила Boulder стежити за клавіатурою.",
+        keyboardTapRetry: " Вимкніть і знову ввімкніть Boulder у розділі «Системні параметри › Приватність і безпека › Доступність», а потім знову ввімкніть цю функцію."
     )
 }

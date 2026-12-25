@@ -131,7 +131,7 @@ final class FinderNewFileExtension: FIFinderSync {
         configuration.addsToRecentItems = false
         configuration.promptsUserIfNeeded = false
         NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration) { _, error in
-            if let error { NSLog("Flower Finder action could not open its host: %@", error.localizedDescription) }
+            if let error { NSLog("Boulder Finder action could not open its host: %@", error.localizedDescription) }
         }
     }
 }

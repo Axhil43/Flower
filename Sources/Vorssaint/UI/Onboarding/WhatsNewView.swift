@@ -228,7 +228,7 @@ private struct UpdateSupportContent: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("Flower is an independent app made from the open source Vorssaint project. This supports its original author.")
+            Text("Boulder is an independent app made from the open source Vorssaint project. This supports its original author.")
                 .font(.system(size: 13.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

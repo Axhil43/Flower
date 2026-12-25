@@ -4,7 +4,7 @@
 import AppKit
 
 /// Runs the message server on this Mac for the person who owns it, so nothing
-/// has to be typed in Terminal. The server stops when Flower quits.
+/// has to be typed in Terminal. The server stops when Boulder quits.
 final class FlowbarServerHost: ObservableObject {
     static let shared = FlowbarServerHost()
 
@@ -150,7 +150,7 @@ final class FlowbarServerHost: ObservableObject {
         throw Failure(errorDescription: "The message server did not start.")
     }
 
-    /// True when a current Flower server answers here, false when nothing does.
+    /// True when a current Boulder server answers here, false when nothing does.
     private static func answers() async throws -> Bool {
         guard let url = URL(string: localAddress + "/v1/hello") else { return false }
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
@@ -160,22 +160,22 @@ final class FlowbarServerHost: ObservableObject {
         throw Failure(errorDescription: "An older message server is still running. Close the Terminal window it runs in, then try again.")
     }
 
-    /// Zips this copy of Flower into Downloads, to hand to a friend.
+    /// Zips this copy of Boulder into Downloads, to hand to a friend.
     @MainActor
     func packForFriend() async {
         guard FlowbarServerClient.Home.current != nil else {
-            problem = "Build Flower once more first, so friends' copies can find your server."
+            problem = "Build Boulder once more first, so friends' copies can find your server."
             return
         }
         let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory())
-        let file = folder.appendingPathComponent("Flower for friends.zip")
+        let file = folder.appendingPathComponent("Boulder for friends.zip")
         let result = try? await Self.run(URL(fileURLWithPath: "/usr/bin/ditto"),
                                          ["-c", "-k", "--keepParent", Bundle.main.bundlePath, file.path], seconds: 120)
         if result?.status == 0 {
             NSWorkspace.shared.activateFileViewerSelecting([file])
         } else {
-            problem = "Flower could not be copied to Downloads."
+            problem = "Boulder could not be copied to Downloads."
         }
     }
 
@@ -231,7 +231,7 @@ final class FlowbarServerHost: ObservableObject {
 
     private static func script() throws -> URL {
         guard let url = Bundle.main.url(forResource: "flower_server", withExtension: "py") else {
-            throw Failure(errorDescription: "This copy of Flower has no message server in it.")
+            throw Failure(errorDescription: "This copy of Boulder has no message server in it.")
         }
         return url
     }

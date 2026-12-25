@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Flower private chat server. Standard library only.
+"""Boulder private chat server. Standard library only.
 
 Nobody gets in without the developer: an invite code lets someone ask to join,
 and they can read or post nothing until the developer approves them.
@@ -40,11 +40,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 VERSION = 4
-JOIN_PAGE = b"""<!doctype html><meta name="viewport" content="width=device-width"><title>Flower invite</title>
+JOIN_PAGE = b"""<!doctype html><meta name="viewport" content="width=device-width"><title>Boulder invite</title>
 <body style="font:17px/1.5 system-ui;max-width:32em;margin:15vh auto;padding:0 1em">
-<h1>You are invited to Flower</h1>
-<p>Copy this whole link from the address bar. In Flower on your Mac, open Messages, then People, and paste it.</p>
-<p>Do not have Flower yet? <a href="https://github.com/Axhil43/Flower">Get it here</a>.</p>"""
+<h1>You are invited to Boulder</h1>
+<p>Copy this whole link from the address bar. In Boulder on your Mac, open Messages, then People, and paste it.</p>
+<p>Do not have Boulder yet? <a href="https://github.com/Axhil43/Flower">Get it here</a>.</p>"""
 MAX_BODY = 6 * 1024 * 1024
 # An encrypted message is about a third longer than what was typed.
 MAX_TEXT = 60_000
@@ -264,7 +264,7 @@ class Refused(Exception):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Flower"
+    server_version = "Boulder"
     sys_version = ""
     timeout = 20
 
@@ -456,7 +456,7 @@ class Handler(BaseHTTPRequestHandler):
         data = self.body(limit=4096)
         key = text_field(data, "key", 100)
         if not hmac.compare_digest(key.encode(), self.server.store.app_key().encode()):
-            self.deny(403, "This copy of Flower cannot sign up here")
+            self.deny(403, "This copy of Boulder cannot sign up here")
         name = username(data)
         joined = self.server.store.sign_up(name)
         if joined is None:
@@ -575,7 +575,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(400, "Invalid attachment")
         # Nothing readable is ever stored, not even from an outdated app.
         if not SEALED.match(text) or (attachment and not SEALED.match(attachment)):
-            raise Refused(426, "Messages are encrypted now. Get the newest Flower to send them.")
+            raise Refused(426, "Messages are encrypted now. Get the newest Boulder to send them.")
         room = self.server.store.room(member[0], channel)
         if room is None:
             raise Refused(404, "No such channel")
@@ -654,7 +654,7 @@ def main(argv=None):
         server = make_server(store, args.host, args.port, args.cert, args.key)
         if args.with_parent:
             threading.Thread(target=stop_with_parent, args=(server, os.getppid()), daemon=True).start()
-        print("Flower server on %s:%d" % (args.host, server.server_address[1]))
+        print("Boulder server on %s:%d" % (args.host, server.server_address[1]))
         try:
             server.serve_forever()
         except KeyboardInterrupt:

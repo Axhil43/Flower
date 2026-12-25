@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// Talks to the private Flower server in `Server/flower_server.py`.
+/// Talks to the private Boulder server in `Server/flower_server.py`.
 struct FlowbarServerClient {
     struct Failure: LocalizedError {
         let status: Int
@@ -25,13 +25,13 @@ struct FlowbarServerClient {
         let name: String
         let status: String
         let admin: Bool
-        /// Their public key, once they have opened a Flower that encrypts.
+        /// Their public key, once they have opened a Boulder that encrypts.
         let key: String?
         /// The channel keys they already have.
         let has: [String]?
     }
 
-    /// The server that whoever built this copy of Flower runs, if any.
+    /// The server that whoever built this copy of Boulder runs, if any.
     struct Home {
         let address: String
         let key: String
@@ -171,7 +171,7 @@ struct FlowbarServerClient {
         do {
             let _: Created = try await send("v1/key", body: ["key": key])
         } catch let failure as Failure where failure.status == 404 {
-            throw Failure(status: 426, errorDescription: "The owner of this server has to update Flower first. Messages are encrypted now.")
+            throw Failure(status: 426, errorDescription: "The owner of this server has to update Boulder first. Messages are encrypted now.")
         }
     }
 

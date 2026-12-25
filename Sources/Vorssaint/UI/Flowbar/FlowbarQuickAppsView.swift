@@ -5,10 +5,22 @@ import AppKit
 import SwiftUI
 import WebKit
 
-/// Mirrors all major Flowbar apps (ChatGPT, Claude, Gemini, Brave, Gmail,
-/// Spotify, YouTube, Khan Academy, IXL, Duolingo, GradeWay, Instagram, TikTok)
-/// either inside an embedded WKWebView browser or directly in Brave / native app.
+/// Apps that open inside the panel or on their own, and Boulder AI's plugins.
 struct FlowbarQuickAppsView: View {
+    @State private var showingPlugins = false
+
+    var body: some View {
+        VStack(spacing: 4) {
+            FlowerSegments(options: [(value: false, label: "Apps"), (value: true, label: "Plugins")],
+                           selection: showingPlugins) { showingPlugins = $0 }
+                .padding(.horizontal, FlowerStyle.pad)
+                .padding(.bottom, 4)
+            if showingPlugins { BoulderPluginsView() } else { FlowbarAppGridView() }
+        }
+    }
+}
+
+private struct FlowbarAppGridView: View {
     @State private var selectedCategory = "All"
     @State private var mirroredURL: URL?
     @State private var mirroredTitle: String = ""
@@ -116,7 +128,7 @@ struct FlowbarQuickAppsView: View {
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
-                                Button("Open inside Flower") {
+                                Button("Open inside Boulder") {
                                     if let url = URL(string: app.url) {
                                         mirroredTitle = app.name
                                         mirroredURL = url

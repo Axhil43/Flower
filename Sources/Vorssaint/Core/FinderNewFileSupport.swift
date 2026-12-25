@@ -348,7 +348,7 @@ enum FinderNewFileExchange {
         CFPreferencesSetValue(snapshotKey, nil, menuDomain,
                               kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         if !CFPreferencesSynchronize(menuDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) {
-            NSLog("Flower Finder menu preferences could not be removed")
+            NSLog("Boulder Finder menu preferences could not be removed")
         }
     }
 

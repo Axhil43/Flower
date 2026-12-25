@@ -15,7 +15,7 @@ struct NotchSectionsView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
-    /// The island's own sections, then Flower's tiles.
+    /// The island's own sections, then Boulder's tiles.
     private var sections: [NotchGalleryTile] {
         service.filteredSections.map(NotchGalleryTile.module)
             + FlowbarNotchTile.matching(service.sectionQuery).map(NotchGalleryTile.flower)
