@@ -34,7 +34,7 @@ struct BoulderTrayView: View {
     private var cards: some View {
         if let notice = buddy.notice { note(notice) }
         switch buddy.card {
-        case .none: EmptyView()
+        case .closed: EmptyView()
         case .draft: draft
         case .voice: voice
         case .watch: watcher
@@ -54,7 +54,7 @@ struct BoulderTrayView: View {
                 if buddy.card == .watch { Task { await watch.loadChoices() } }
             }
             FlowerIconButton(symbol: "lightbulb", help: "Explain my screen") {
-                buddy.card = .none
+                buddy.card = .closed
                 FlowbarSideDockController.shared.run(.explain(""))
             }
             Menu {
@@ -87,7 +87,7 @@ struct BoulderTrayView: View {
     }
 
     private func toggle(_ card: BoulderBuddy.Card) {
-        buddy.card = buddy.card == card ? .none : card
+        buddy.card = buddy.card == card ? .closed : card
     }
 
     private func panel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -175,7 +175,7 @@ struct BoulderTrayView: View {
         guard !isEmpty, !ai.isBusy else { return }
         FlowerHaptics.tap()
         ai.submit(&buddy.draft)
-        buddy.card = .none
+        buddy.card = .closed
     }
 
     private func improve() {
@@ -219,7 +219,7 @@ struct BoulderTrayView: View {
                 Button(talk.phase == .off ? "Talk" : (talk.phase == .speaking ? "Skip" : "Send now")) { talk.next() }
                     .disabled(talk.phase == .thinking || (talk.phase == .listening && talk.heard.isEmpty))
                 Spacer()
-                Button("End") { buddy.card = .none }
+                Button("End") { buddy.card = .closed }
             }
             .controlSize(.small)
         }

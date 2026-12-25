@@ -200,7 +200,8 @@ final class FlowbarAIService: ObservableObject {
         if settings.fastAnswers { system += " Keep it short: a few sentences unless more is asked for." }
         // Too much for the small trained model, and several models would each offer the same.
         if feed != .group, powered != .trained, powered != .apple {
-            await BoulderPlugins.shared.loadShortcuts()
+            // Not waited for, so a slow Shortcuts app cannot hold up an answer.
+            Task { await BoulderPlugins.shared.loadShortcuts() }
             system += BoulderPlugins.shared.instructions
         }
         do {

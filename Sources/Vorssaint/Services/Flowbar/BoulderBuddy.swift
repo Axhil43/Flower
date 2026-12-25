@@ -10,7 +10,7 @@ import SwiftUI
 final class BoulderBuddy: ObservableObject {
     static let shared = BoulderBuddy()
 
-    enum Card { case none, draft, voice, watch }
+    enum Card { case closed, draft, voice, watch }
 
     struct Notice {
         let title: String
@@ -19,7 +19,7 @@ final class BoulderBuddy: ObservableObject {
         let open: () -> Void
     }
 
-    @Published var card: Card = .none {
+    @Published var card: Card = .closed {
         didSet {
             if oldValue == .voice, card != .voice { BoulderTalk.shared.stop() }
             refresh()
@@ -74,7 +74,7 @@ final class BoulderBuddy: ObservableObject {
     func closeAll() {
         notice = nil
         isNear = false
-        card = .none
+        card = .closed
         BoulderTalk.shared.stop()
         refresh()
     }
@@ -108,7 +108,7 @@ final class BoulderBuddy: ObservableObject {
 
     private func refresh() {
         let shouldShow = !isHidden && FlowbarMiniBot.shared.isShown && !FlowbarMiniBot.shared.isPopupOpen
-            && (isNear || card != .none || notice != nil)
+            && (isNear || card != .closed || notice != nil)
         guard shouldShow else {
             tray?.orderOut(nil)
             return
@@ -142,7 +142,7 @@ final class BoulderBuddy: ObservableObject {
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.appearance = NSAppearance(named: .aqua)
-        panel.onDismiss = { [weak self] in self?.card = .none }
+        panel.onDismiss = { [weak self] in self?.card = .closed }
         // Its empty parts are see-through, and clicks there reach what is below.
         panel.contentView = NSHostingView(
             rootView: BoulderTrayView().frame(width: Self.traySize.width, height: Self.traySize.height)

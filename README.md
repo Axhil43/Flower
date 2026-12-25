@@ -2,7 +2,7 @@
 
 # Boulder
 
-A Mac side panel with AI chat, a screen tutor, private messages, screen dimming and everyday tools, plus controls around the notch.
+A Mac side panel and desktop character with AI chat, agents, a coding assistant, a screen tutor, notes, encrypted messages, screen dimming and everyday tools, plus controls around the notch.
 
 Needs macOS 14 or later on Apple silicon.
 
@@ -10,10 +10,11 @@ Needs macOS 14 or later on Apple silicon.
 
     git clone https://github.com/Axhil43/Flower.git
     cd Flower
-    ./build.sh --dev --install
-    open -a /Applications/Boulder.app
+    ./run.sh
 
-Press Option + Command + S to open the panel. See the [guide](docs/FLOWER.md), the [message server](docs/FLOWER.md#team-server) and [training your own tutor](docs/TRAINING.md).
+It builds, installs and opens the app. To update later, run `git pull && ./run.sh`.
+
+Press Control + Option + S to open the panel. See the [guide](docs/FLOWER.md), the [message server](docs/FLOWER.md#team-server) and [training your own tutor](docs/TRAINING.md).
 
 ## Credits
 

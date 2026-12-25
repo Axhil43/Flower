@@ -130,7 +130,7 @@ final class BoulderWatch: ObservableObject {
 
             let settled = changed && Date().timeIntervalSince(quietSince) > 8
             // Something on the page may never stop moving, such as an ad.
-            let restless = changed && checker != nil && Date().timeIntervalSince(lastCheck) > 120
+            let restless = changed && (checker != nil || quietSince == .distantFuture) && Date().timeIntervalSince(lastCheck) > 120
             guard settled || restless else { continue }
             checks += 1
             lastCheck = Date()
@@ -143,10 +143,15 @@ final class BoulderWatch: ObservableObject {
                 tell(target, "\(target.app) is done", text)
                 return
             case .working?:
-                // Looked at again after the next change, or in a while.
-                changed = restless
+                // Looked at again after the next change, or in two minutes, since
+                // some work goes on without anything moving.
+                changed = true
+                quietSince = .distantFuture
             case nil:
-                guard settled else { continue }
+                guard settled || quietSince == .distantFuture else {
+                    changed = true
+                    continue
+                }
                 tell(target, "\(target.app) went quiet", "\(target.title) looks finished.")
                 return
             }
