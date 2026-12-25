@@ -209,11 +209,11 @@ final class BoulderGuide: ObservableObject {
 
 /// A see-through sheet over one screen that takes what the pointer draws.
 final class BoulderInkWindow: NSPanel {
-    private let sheet: BoulderInkView
-    var hasDrawing: Bool { sheet.hasDrawing }
+    private let drawing: BoulderInkView
+    var hasDrawing: Bool { drawing.hasDrawing }
 
     init(on screen: NSScreen) {
-        sheet = BoulderInkView(frame: NSRect(origin: .zero, size: screen.frame.size))
+        drawing = BoulderInkView(frame: NSRect(origin: .zero, size: screen.frame.size))
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         isOpaque = false
@@ -224,7 +224,7 @@ final class BoulderInkWindow: NSPanel {
         ignoresMouseEvents = false
         level = FlowbarDimmingController.panelLevel
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        contentView = sheet
+        contentView = drawing
         setFrame(screen.frame, display: true)
     }
 }
