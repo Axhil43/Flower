@@ -194,6 +194,9 @@ struct FlowbarSettingsView: View {
     private var heyBoulder: some View {
         Toggle("Listen for “Hey Boulder”", isOn: $wake.isOn)
         caption(wake.problem ?? "Say “Hey Boulder, close this tab”. The microphone stays on, so your Mac shows its orange dot. Speech is recognized on your Mac.")
+        if wake.isOn {
+            caption(wake.isListening ? "Listening now. Last heard: \(wake.lastWords.isEmpty ? "nothing yet" : wake.lastWords)" : "Resting for a moment.")
+        }
     }
 
     @ViewBuilder

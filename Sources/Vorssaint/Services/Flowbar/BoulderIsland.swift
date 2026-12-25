@@ -103,10 +103,10 @@ final class BoulderIsland: ObservableObject {
         let guide = BoulderGuide.shared
         let talk = BoulderTalk.shared
         if let question = hands.question { return .question(question) }
+        if BoulderWake.shared.isAwake { return .listening(BoulderWake.shared.command) }
         if hands.isWorking { return .working(hands.status) }
         if guide.phase == .listening { return .listening(guide.heard) }
         if guide.phase == .thinking { return .thinking("Looking at it…") }
-        if BoulderWake.shared.isAwake { return .listening(BoulderWake.shared.command) }
         if talk.phase == .listening { return .listening(talk.heard) }
         if let notice = BoulderBuddy.shared.notice { return .notice(notice.title, notice.text, notice.isGood) }
         if talk.phase == .speaking || BoulderSpeech.shared.isSpeaking { return .speaking }

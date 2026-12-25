@@ -23,16 +23,28 @@ final class BoulderWake: ObservableObject {
     @Published private(set) var isAwake = false
     @Published private(set) var command = ""
     @Published private(set) var problem: String?
+    /// The last few words heard, shown in Settings and kept nowhere.
+    @Published private(set) var lastWords = ""
+    @Published private(set) var isListening = false
 
     /// Hands sound from the audio thread to the current recognition.
     private final class Feed {
         private let lock = NSLock()
         private var request: SFSpeechAudioBufferRecognitionRequest?
+        private var lastSound = Date()
+
+        /// When sound last came in. A microphone can fall silent without an error.
+        var heardAt: Date {
+            lock.lock()
+            defer { lock.unlock() }
+            return lastSound
+        }
 
         func set(_ next: SFSpeechAudioBufferRecognitionRequest?) {
             lock.lock()
             let old = request
             request = next
+            lastSound = Date()
             lock.unlock()
             old?.endAudio()
         }
@@ -40,11 +52,13 @@ final class BoulderWake: ObservableObject {
         func append(_ buffer: AVAudioPCMBuffer) {
             lock.lock()
             request?.append(buffer)
+            lastSound = Date()
             lock.unlock()
         }
     }
 
-    private let engine = AVAudioEngine()
+    /// A new one each time: an old one can keep a wrong format after other apps used the microphone.
+    private var engine: AVAudioEngine?
     private let feed = Feed()
     private var recognizer: SFSpeechRecognizer?
     private var task: SFSpeechRecognitionTask?
@@ -56,8 +70,9 @@ final class BoulderWake: ObservableObject {
     private var startedAt = Date()
     private var lastChange = Date()
     private var restUntil = Date.distantPast
-    /// The name was said in an earlier recognition, so all words belong to the request.
-    private var takesEverything = false
+    /// The words before a pause. Recognition can start over after one.
+    private var kept = ""
+    private var hasName = false
 
     private init() {
         isOn = UserDefaults.standard.bool(forKey: "boulder.wake")
@@ -91,7 +106,7 @@ final class BoulderWake: ObservableObject {
 
     private var isBusy: Bool {
         FlowbarVoice.shared.isListening || BoulderGuide.shared.phase != .off || BoulderTalk.shared.phase != .off
-            || BoulderSpeech.shared.isSpeaking || BoulderHands.shared.isWorking
+            || BoulderSpeech.shared.isReallySpeaking
     }
 
     private func tick() {
@@ -113,12 +128,13 @@ final class BoulderWake: ObservableObject {
             return
         }
         guard !isSuspended, !isLocked, !isBusy, now > restUntil else {
-            if task != nil || engine.isRunning { halt() }
+            if task != nil || engine != nil { halt() }
             return
         }
-        if task == nil || !engine.isRunning {
+        if engine != nil, now.timeIntervalSince(feed.heardAt) > 4 { halt() }
+        if task == nil || engine?.isRunning != true {
             listen()
-        } else if now.timeIntervalSince(startedAt) > 50, now.timeIntervalSince(lastChange) > 2 {
+        } else if now.timeIntervalSince(startedAt) > 30, now.timeIntervalSince(lastChange) > 2 {
             // Kept short, so old talk is forgotten.
             recognize()
         }
@@ -137,22 +153,25 @@ final class BoulderWake: ObservableObject {
         }
         guard recognizer.isAvailable else { return }
 
-        if !engine.isRunning {
-            let input = engine.inputNode
+        if engine?.isRunning != true {
+            stopEngine()
+            let fresh = AVAudioEngine()
+            let input = fresh.inputNode
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else { return fail("No microphone found.") }
-            input.removeTap(onBus: 0)
             let feed = self.feed
             input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in
                 feed.append(buffer)
                 BoulderMeter.read(buffer)
             }
-            engine.prepare()
-            do { try engine.start() } catch {
+            fresh.prepare()
+            do { try fresh.start() } catch {
                 input.removeTap(onBus: 0)
-                restUntil = Date().addingTimeInterval(5)
+                restUntil = Date().addingTimeInterval(3)
                 return
             }
+            engine = fresh
+            isListening = true
         }
         recognize()
     }
@@ -168,7 +187,8 @@ final class BoulderWake: ObservableObject {
         request.contextualStrings = ["Hey Boulder", "Boulder"]
         feed.set(request)
         startedAt = Date()
-        takesEverything = isAwake
+        kept = command
+        hasName = false
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let text = result?.bestTranscription.formattedString
             let finished = error != nil || result?.isFinal == true
@@ -182,15 +202,23 @@ final class BoulderWake: ObservableObject {
     }
 
     private func heard(_ text: String) {
+        let recent = String(text.suffix(60))
+        if recent != lastWords { lastWords = recent }
         let words: String
-        if takesEverything {
-            words = text
-        } else {
-            guard let rest = Self.afterName(in: text) else {
-                lastChange = Date()
-                return
-            }
+        if let rest = Self.afterName(in: text) {
+            // Said again, so the request starts again.
+            if !hasName { kept = "" }
+            hasName = true
             words = rest
+        } else if isAwake {
+            if hasName {
+                kept = command
+                hasName = false
+            }
+            words = kept.isEmpty ? text : kept + " " + text
+        } else {
+            lastChange = Date()
+            return
         }
         if !isAwake {
             isAwake = true
@@ -206,7 +234,7 @@ final class BoulderWake: ObservableObject {
 
     /// The words after the last "Hey Boulder", which is often heard as a similar word.
     static func afterName(in text: String) -> String? {
-        let name = #"\b(?:hey|hay|hi|ok|okay|yo)[ ,]+(?:boulders?|bolder|bowlder|bolder's|builder|border)\b[ ,.!?]*"#
+        let name = #"(?:\b(?:hey|hay|hi|ok|okay|yo)[ ,]+(?:boulders?|bolder|bowlder|builder|border|bowler|folder|holder|older|shoulder)|\b(?:a|he|hate)[ ,]+(?:boulder|bolder)|^(?:boulder|bolder))\b[ ,.!?]*"#
         guard let range = text.range(of: name, options: [.regularExpression, .caseInsensitive]) else { return nil }
         let rest = String(text[range.upperBound...])
         return afterName(in: rest) ?? rest.trimmingCharacters(in: .whitespaces)
@@ -214,8 +242,28 @@ final class BoulderWake: ObservableObject {
 
     private func finish() {
         let request = command
-        rest()
-        BoulderGuide.shared.ask(request)
+        rest(1)
+        let hands = BoulderHands.shared
+        guard hands.isWorking else { return BoulderGuide.shared.ask(request) }
+        let words = request.lowercased().filter { $0.isLetter || $0 == " " }
+        if hands.question != nil, ["yes", "yes please", "yeah", "no", "no thanks", "nope"].contains(words) {
+            return hands.answer(words.hasPrefix("y"))
+        }
+        // It was still busy with the last one: that ends, then the new one starts.
+        hands.stop()
+        guard !["stop", "stop it", "cancel", "never mind", "nevermind", "stop that"].contains(words) else { return }
+        startWhenFree(request, tries: 20)
+    }
+
+    private func startWhenFree(_ request: String, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            if !BoulderHands.shared.isWorking {
+                BoulderSpeech.shared.stop()
+                BoulderGuide.shared.ask(request)
+            } else if tries > 0 {
+                self?.startWhenFree(request, tries: tries - 1)
+            }
+        }
     }
 
     private func halt() {
@@ -223,13 +271,19 @@ final class BoulderWake: ObservableObject {
         task?.cancel()
         task = nil
         feed.set(nil)
-        if engine.isRunning {
-            engine.stop()
-            engine.inputNode.removeTap(onBus: 0)
-        }
-        takesEverything = false
+        stopEngine()
+        kept = ""
+        hasName = false
         if isAwake { isAwake = false }
         if !command.isEmpty { command = "" }
+    }
+
+    private func stopEngine() {
+        guard let engine else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        self.engine = nil
+        if isListening { isListening = false }
     }
 
     // MARK: - Permission

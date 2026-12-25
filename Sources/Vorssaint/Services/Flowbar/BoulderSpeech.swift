@@ -25,6 +25,7 @@ final class BoulderSpeech: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
     private let speaker = AVSpeechSynthesizer()
     private var current: AVSpeechUtterance?
+    private var startedAt = Date()
     private var afterwards: (() -> Void)?
 
     private static let accents = [
@@ -82,7 +83,14 @@ final class BoulderSpeech: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         current = words
         afterwards = then
         isSpeaking = true
+        startedAt = Date()
         speaker.speak(words)
+    }
+
+    /// Some voices never report that they finished, which would keep Boulder from listening again.
+    var isReallySpeaking: Bool {
+        if isSpeaking, !speaker.isSpeaking, Date().timeIntervalSince(startedAt) > 3 { stop() }
+        return isSpeaking
     }
 
     func stop() {
