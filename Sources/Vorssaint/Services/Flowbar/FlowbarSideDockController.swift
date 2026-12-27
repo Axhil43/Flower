@@ -157,6 +157,20 @@ final class FlowbarSideDockController: ObservableObject {
         if FlowbarSettings.shared.hasKey(for: .gemini) { Task { await BoulderSpeech.shared.loadStudioVoices() } }
         FlowbarServerHost.shared.startIfEnabled()
         introduce()
+        openNotchByPointer()
+    }
+
+    /// Once: resting the pointer on the notch goes straight in, without a click.
+    private func openNotchByPointer() {
+        let key = "boulder.notchByPointer"
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: key) else { return }
+        defaults.set(true, forKey: key)
+        for name in [DefaultsKey.notchOpenOnHover, DefaultsKey.notchHoverExpands, DefaultsKey.notchHapticFeedback] {
+            defaults.set(true, forKey: name)
+        }
+        defaults.set(NotchSupport.hoverDelayRange.lowerBound, forKey: DefaultsKey.notchHoverDelay)
+        NotchService.shared.syncWithPreferences()
     }
 
     /// Once: the notch gets its own tools back, with Boulder AI as one of them.

@@ -1,7 +1,7 @@
 #!/bin/bash
-# The Boulder team: six Claude Code sessions, one per terminal panel.
-#   ./team.sh setup     once, gets everything ready
-#   ./team.sh 1 … 6     starts that teammate in this panel
+# The Boulder team: three Claude Code sessions with two jobs each, one per panel.
+#   ./team.sh 1         the lead; the first time it also gets everything ready
+#   ./team.sh 2 and 3   the others
 # The rest is what the teammates use among themselves; see team/RULES.md.
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 cd "$HERE" || exit 1
@@ -10,7 +10,7 @@ MAIN="$(dirname "$COMMON")"
 TEAM="${BOULDER_TEAM:-$HOME/Boulder-team}"
 BASE=flower-polish
 BOARD="$TEAM/board.md"
-STATE="$TEAM/state"
+STATE="$TEAM/state-3"
 LIB="$TEAM/library"
 
 # Fixed versions, so what the teammates read cannot change overnight.
@@ -22,9 +22,8 @@ stop() { echo "✗ $1" >&2; exit 1; }
 
 name_of() {
     case "$1" in
-        1) echo lead ;; 2) echo look ;; 3) echo voice ;;
-        4) echo ai ;; 5) echo hands ;; 6) echo check ;;
-        *) stop "There are teammates 1 to 6." ;;
+        1) echo lead ;; 2) echo control ;; 3) echo brain ;;
+        *) stop "There are teammates 1 to 3." ;;
     esac
 }
 
@@ -34,7 +33,7 @@ place_of() { if [ "$1" = 1 ]; then echo "$MAIN"; else echo "$TEAM/$1-$(name_of "
 me() {
     case "$HERE" in
         "$MAIN") echo 1 ;;
-        "$(cd "$TEAM" 2>/dev/null && pwd -P)"/[2-6]-*) basename "$HERE" | cut -c1 ;;
+        "$(cd "$TEAM" 2>/dev/null && pwd -P)"/[23]-*) basename "$HERE" | cut -c1 ;;
         *) stop "Run this in a teammate's folder." ;;
     esac
 }
@@ -86,7 +85,7 @@ setup() {
     echo "▸ Making a folder for each teammate"
     git worktree prune
     local n dir branch
-    for n in 2 3 4 5 6; do
+    for n in 2 3; do
         dir="$(place_of $n)"; branch="team/$(name_of $n)"
         [ -e "$dir/.git" ] && continue
         if git show-ref -q --verify "refs/heads/$branch"; then
@@ -95,20 +94,28 @@ setup() {
             git worktree add -q -b "$branch" "$dir" "$BASE" || stop "Could not make $dir."
         fi
     done
-    echo
-    echo "✓ The team is ready. Now paste one line in each panel:"
-    for n in 1 2 3 4 5 6; do echo "  $MAIN/team.sh $n"; done
+    # Work of the earlier team of six is not lost: the lead looks at it.
+    local old
+    for old in 2-look 3-voice 4-ai 5-hands 6-check; do
+        [ -e "$TEAM/$old/.git" ] || continue
+        if [ -n "$(git -C "$TEAM/$old" status --porcelain)" ] || ! git merge-base --is-ancestor "team/${old#*-}" "$BASE"; then
+            say 1 "OLD WORK in $TEAM/$old, not landed yet"
+        fi
+    done
+    touch "$STATE/set-up"
+    echo "✓ The team is ready."
 }
 
 start() {
     local n="$1" dir; dir="$(place_of "$n")"
-    [ -d "$STATE" ] && [ -e "$dir/.git" ] || stop "Run this first: $MAIN/team.sh setup"
+    if [ "$n" = 1 ] && [ ! -f "$STATE/set-up" ]; then setup; fi
+    [ -f "$STATE/set-up" ] && [ -e "$dir/.git" ] || stop "Start panel 1 first and wait until Claude opens there. Then paste this again."
     cd "$dir" || exit 1
     local plugins=(--plugin-dir "$LIB/skills")
-    if [ "$n" = 6 ]; then plugins+=(--plugin-dir "$LIB/plugins/thermos")
+    if [ "$n" = 3 ]; then plugins+=(--plugin-dir "$LIB/plugins/thermos")
     else plugins+=(--plugin-dir "$LIB/plugins/harness/pstack/claude-code"); fi
     # Edits and the team's own commands go through. Anything else, a push above all, asks.
-    exec claude "Read the board with ./team.sh board, then start on your list." \
+    exec claude "Read the board with ./team.sh board, then start on both of your jobs." \
         --name "Boulder $n $(name_of "$n")" "${plugins[@]}" \
         --permission-mode acceptEdits \
         --append-system-prompt "$(cat "$MAIN/team/RULES.md" "$MAIN/team/$n-$(name_of "$n").md")" \
@@ -116,7 +123,7 @@ start() {
         --allowedTools "Bash(./team.sh *)" "Bash(./run.sh)" "Bash(git add *)" "Bash(git commit *)" "Bash(git status *)" "Bash(git diff *)" "Bash(git log *)" "Bash(git show *)"
 }
 
-# One at a time: six compilers at once would be too much for the Mac.
+# One at a time: three compilers at once would be too much for the Mac.
 check() {
     local n lock="$STATE/checking" waited=0 pid; n=$(me) || exit 1
     until mkdir "$lock" 2>/dev/null; do
@@ -154,12 +161,12 @@ sync() {
     git merge -q --no-edit "$BASE" && echo "✓ Up to date with $BASE."
 }
 
-# The review counts for exactly the commit that was read. The lead reads 6's own work.
+# The review counts for exactly the commit that was read. The lead reads 3's own work.
 pass() {
     local n sha; n=$(me) || exit 1
     name_of "$1" >/dev/null || exit 1
-    if [ "$1" = 6 ]; then [ "$n" = 1 ] || stop "The lead reviews teammate 6's work."
-    else [ "$n" = 6 ] || stop "Teammate 6 reviews this."; fi
+    if [ "$1" = 3 ]; then [ "$n" = 1 ] || stop "The lead reviews teammate 3's work."
+    else [ "$n" = 3 ] || stop "Teammate 3 reviews this."; fi
     sha=$(git rev-parse --verify -q "$2^{commit}") || stop "Say which commit you read: ./team.sh pass $1 <commit>"
     [ "$sha" = "$(cat "$STATE/ready-$1" 2>/dev/null)" ] || stop "That is not what $(name_of "$1") handed over last."
     echo "$sha" > "$STATE/passed-$1"
@@ -181,7 +188,7 @@ land() {
 
 status() {
     local n r p
-    for n in 2 3 4 5 6; do
+    for n in 2 3; do
         r=$(cat "$STATE/ready-$n" 2>/dev/null); p=$(cat "$STATE/passed-$n" 2>/dev/null)
         if [ -z "$r" ]; then echo "$n $(name_of $n): working"
         elif git merge-base --is-ancestor "$r" "$BASE"; then echo "$n $(name_of $n): ${r:0:8} landed"
@@ -204,7 +211,7 @@ wait_for() {
 
 case "$1" in
     setup) setup ;;
-    [1-6]) start "$1" ;;
+    [1-3]) start "$1" ;;
     board) tail -n 40 "$BOARD"; echo; status ;;
     say) [ -n "$2" ] || stop "Say what?"; n=$(me) || exit 1; say "$n" "$2" ;;
     check) check ;;
@@ -213,5 +220,5 @@ case "$1" in
     pass) pass "$2" "$3" ;;
     land) land "$2" ;;
     wait) wait_for ;;
-    *) echo "First: ./team.sh setup. Then ./team.sh 1 to 6, one in each panel." ;;
+    *) echo "./team.sh 1 in the first panel. When Claude is open there, ./team.sh 2 and ./team.sh 3 in two more." ;;
 esac
