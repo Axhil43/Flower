@@ -364,15 +364,20 @@ final class FlowbarAIService: ObservableObject {
     private static let grokServer = "https://api.x.ai/v1"
     private static let groqServer = "https://api.groq.com/openai/v1"
 
+    /// Pictures of the screen are JPEG, marked-up ones PNG. Services check that the name fits.
+    private static func kind(of image: String) -> String { image.hasPrefix("/9j/") ? "image/jpeg" : "image/png" }
+
     /// One question outside the chat feed, used by the screen tutor.
     func ask(
         _ provider: FlowbarAIProvider,
         prompt: String,
         system: String,
-        imageBase64PNG: String?
+        imageBase64PNG: String?,
+        fast: Bool? = nil,
+        geminiModel: String? = nil
     ) async throws -> String {
         try await query(provider, prompt: prompt, system: system, image: imageBase64PNG, history: [],
-                        fast: FlowbarSettings.shared.fastAnswers)
+                        fast: fast ?? FlowbarSettings.shared.fastAnswers, geminiModel: geminiModel)
     }
 
     /// The next reply in a conversation kept elsewhere, used by Boulder Code.
@@ -434,7 +439,7 @@ final class FlowbarAIService: ObservableObject {
             if let image {
                 content.append([
                     "type": "image",
-                    "source": ["type": "base64", "media_type": "image/png", "data": image]
+                    "source": ["type": "base64", "media_type": Self.kind(of: image), "data": image]
                 ])
             }
             content.append(["type": "text", "text": prompt])
@@ -452,7 +457,7 @@ final class FlowbarAIService: ObservableObject {
         case .gpt:
             var content: [[String: Any]] = [["type": "input_text", "text": prompt]]
             if let image {
-                content.append(["type": "input_image", "image_url": "data:image/png;base64,\(image)"])
+                content.append(["type": "input_image", "image_url": "data:\(Self.kind(of: image));base64,\(image)"])
             }
             messages.append(["role": "user", "content": content])
             var body: [String: Any] = ["model": settings.openAIModel, "instructions": system, "input": messages,
@@ -470,7 +475,7 @@ final class FlowbarAIService: ObservableObject {
             }
             var parts: [[String: Any]] = [["text": prompt]]
             if let image {
-                parts.append(["inline_data": ["mime_type": "image/png", "data": image]])
+                parts.append(["inline_data": ["mime_type": Self.kind(of: image), "data": image]])
             }
             contents.append(["role": "user", "parts": parts])
             var body: [String: Any] = ["systemInstruction": ["parts": [["text": system]]], "contents": contents]
@@ -541,7 +546,7 @@ final class FlowbarAIService: ObservableObject {
             if let image {
                 content = [
                     ["type": "text", "text": prompt],
-                    ["type": "image_url", "image_url": ["url": "data:image/png;base64,\(image)"]]
+                    ["type": "image_url", "image_url": ["url": "data:\(Self.kind(of: image));base64,\(image)"]]
                 ] as [[String: Any]]
             }
             let first: [String: Any] = ["role": "system", "content": system]

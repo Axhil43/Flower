@@ -25,10 +25,70 @@ enum BoulderEyes {
         NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
     }
 
+    /// The screen that shows an app's window, whichever one the pointer is on.
+    static func screen(of process: pid_t) -> NSScreen? {
+        let app = AXUIElementCreateApplication(process)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        guard let window = child(app, kAXFocusedWindowAttribute) ?? child(app, kAXMainWindowAttribute), let area = frame(of: window) else { return nil }
+        return NSScreen.screens.first { CGDisplayBounds(displayID(of: $0)).contains(CGPoint(x: area.midX, y: area.midY)) }
+    }
+
+    /// Walks an app's windows. `visit` returns false to stop; pages are left out unless asked for.
+    private static func walk(_ process: pid_t, pages: Bool, seconds: TimeInterval, visit: (AXUIElement, String) -> Bool) {
+        let app = AXUIElementCreateApplication(process)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        var windows: CFTypeRef?
+        AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows)
+        var waiting = windows as? [AXUIElement] ?? []
+        if let front = child(app, kAXFocusedWindowAttribute) { waiting.insert(front, at: 0) }
+        let deadline = Date().addingTimeInterval(seconds)
+        var next = 0
+        while next < waiting.count, next < 3000, Date() < deadline {
+            let element = waiting[next]
+            next += 1
+            let role = text(element, kAXRoleAttribute)
+            if !visit(element, role) { return }
+            if role == "AXWebArea", !pages { continue }
+            var children: CFTypeRef?
+            if AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success, let list = children as? [AXUIElement] {
+                waiting.append(contentsOf: list.prefix(300))
+            }
+        }
+    }
+
+    /// Brings the open browser tab with a fitting title to the front.
+    static func showTab(_ target: String, in process: pid_t) -> Bool {
+        var found: AXUIElement?
+        walk(process, pages: false, seconds: 1.2) { element, role in
+            guard text(element, kAXSubroleAttribute) == "AXTabButton" || role == "AXRadioButton" || role == "AXTab" else { return true }
+            guard BoulderPhrases.matches(target, name(of: element)) else { return true }
+            found = element
+            return false
+        }
+        guard let found, AXUIElementPerformAction(found, kAXPressAction as CFString) == .success else { return false }
+        if let window = child(found, kAXWindowAttribute) { AXUIElementPerformAction(window, kAXRaiseAction as CFString) }
+        return true
+    }
+
+    /// The address of the page in front.
+    static func address(in process: pid_t) -> String? {
+        var found: String?
+        walk(process, pages: false, seconds: 1.2) { element, role in
+            guard role == "AXWebArea" else { return true }
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, kAXURLAttribute as CFString, &value) == .success, let value else { return true }
+            let text = (value as? URL)?.absoluteString ?? (value as? String) ?? ""
+            guard text.hasPrefix("http") else { return true }
+            found = text
+            return false
+        }
+        return found
+    }
+
     /// A picture of one screen without any of Boulder's own windows, except
     /// for `drawing`, which holds what the user drew.
     @MainActor
-    static func capture(_ screen: NSScreen, drawing: NSWindow? = nil, pointer: Bool = false) async -> Data? {
+    static func capture(_ screen: NSScreen, drawing: NSWindow? = nil, pointer: Bool = false, width: CGFloat = 1440) async -> Data? {
         let id = displayID(of: screen)
         let drawn = drawing.map { CGWindowID($0.windowNumber) }
         let size = screen.frame.size
@@ -41,12 +101,12 @@ enum BoulderEyes {
             exceptingWindows: content.windows.filter { $0.windowID == drawn }
         )
         let setup = SCStreamConfiguration()
-        let scale = min(1440 / max(size.width, 1), 2)
+        let scale = min(width / max(size.width, 1), 2)
         setup.width = Int(size.width * scale)
         setup.height = Int(size.height * scale)
         setup.showsCursor = pointer
         guard let picture = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: setup) else { return nil }
-        return NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])
+        return NSBitmapImageRep(cgImage: picture).representation(using: .jpeg, properties: [.compressionFactor: 0.65])
     }
 
     // MARK: - Reading the front app
@@ -72,7 +132,7 @@ enum BoulderEyes {
         AXUIElementSetMessagingTimeout(app, 0.25)
         var waiting: [AXUIElement] = []
         if let window = child(app, kAXFocusedWindowAttribute) ?? child(app, kAXMainWindowAttribute) { waiting.append(window) }
-        let deadline = Date().addingTimeInterval(1.6)
+        let deadline = Date().addingTimeInterval(1.0)
         var found: [BoulderElement] = []
         var next = 0
         while next < waiting.count, next < 4000, found.count < 150, Date() < deadline {

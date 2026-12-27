@@ -23,6 +23,7 @@ final class BoulderHands: ObservableObject {
     private var companion: BoulderCompanion?
     /// Apps asked to describe their pages, told to stop afterwards.
     private var described: Set<pid_t> = []
+    private var ending: ((String) -> Void)?
 
     private static let maximumSteps = 40
     /// Marks our own key presses, so our Escape does not stop us.
@@ -32,36 +33,22 @@ final class BoulderHands: ObservableObject {
 
     // MARK: - Starting and stopping
 
-    func start(_ goal: String, spoken: Bool = false) {
+    /// `then` gets the last words when it is over, or nothing when the user ended it.
+    func start(_ goal: String, spoken: Bool = false, then: ((String) -> Void)? = nil) {
         let goal = goal.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !goal.isEmpty, !isWorking else { return }
-        guard BoulderPlugins.shared.isOn(.control) else {
-            return tell("That is switched off", "Turn on “Use my Mac” under Apps, Plugins.", isGood: false)
+        guard !goal.isEmpty, !isWorking else {
+            then?("")
+            return
         }
-        if quick(goal) { return }
-        guard AXIsProcessTrusted() else {
-            _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-            return tell("Turn on Accessibility", "Boulder needs it to click and type. Switch Boulder on in the window that opened, then ask again.", isGood: false)
-        }
-        guard CGPreflightScreenCaptureAccess() else {
-            _ = CGRequestScreenCaptureAccess()
-            return tell("Turn on Screen Recording", "Boulder needs it to see the screen. Switch Boulder on, reopen it, then ask again.", isGood: false)
-        }
-        guard FlowbarTutorEngine.shared.provider != nil else {
-            return tell("Connect an AI first", "This needs one that can see, such as Gemini. Its key is free.", isGood: false)
-        }
+        ending = then
         isWorking = true
-        status = "Looking…"
+        status = "On it…"
         FlowbarSideDockController.shared.hide()
         FlowbarMiniBot.shared.closePopup()
-        // Boulder's own windows must not catch the clicks.
-        BoulderBoard.shared.close()
-        FlowbarMiniBot.shared.setClickThrough(true)
-        companion = BoulderCompanion()
-        companion?.show()
         watchForEscape()
         task = Task { @MainActor in
-            let outcome = await work(goal)
+            let outcome = BoulderPlugins.shared.isOn(.control) ? await run(goal)
+                : Outcome(title: "That is switched off", text: "Turn on “Use my Mac” under Apps, Plugins.", isGood: false)
             finish(outcome, spoken: spoken)
         }
     }
@@ -71,42 +58,206 @@ final class BoulderHands: ObservableObject {
         "org.mozilla.firefox", "com.operasoftware", "com.vivaldi", "ai.perplexity.comet", "com.openai.atlas"
     ]
 
-    /// The most common requests need no AI, so they work at once.
-    private func quick(_ goal: String) -> Bool {
-        var words = goal.lowercased().filter { $0.isLetter || $0.isNumber || $0 == " " }
-        for start in ["hey boulder ", "please ", "can you ", "could you ", "please "] where words.hasPrefix(start) {
-            words = String(words.dropFirst(start.count))
-        }
-        if words.hasSuffix(" please") { words = String(words.dropLast(7)) }
-        words = words.split(separator: " ").joined(separator: " ")
+    private static func isBrowser(_ app: NSRunningApplication?) -> Bool {
+        let id = (app?.bundleIdentifier ?? "").lowercased()
+        return browsers.contains { id.hasPrefix($0) }
+    }
 
-        let front = (NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "").lowercased()
-        if AXIsProcessTrusted(), Self.browsers.contains(where: { front.hasPrefix($0) }) {
+    private enum Quick {
+        case done(String)
+        /// The rest needs an AI, with this as its goal.
+        case more(String)
+        case missing
+    }
+
+    /// Goes through the parts of a request. Plain ones work at once; only the others ask an AI.
+    @MainActor
+    private func run(_ goal: String) async -> Outcome {
+        var finished: [String] = []
+        var last = "That's done."
+        let parts = BoulderPhrases.parts(goal)
+        for (index, part) in parts.enumerated() {
+            guard !Task.isCancelled else { return stopped }
+            status = part
+            let isLast = index == parts.count - 1
+            let quickly = await quick(part)
+            guard !Task.isCancelled else { return stopped }
+            switch quickly {
+            case .done(let text):
+                last = text
+                // The page or app needs a moment before the next part.
+                if !isLast { await pause(1.2) }
+            case .more(let next):
+                let outcome = await work(next, whole: goal, before: finished)
+                guard outcome.isGood else { return outcome }
+                last = outcome.text
+            case .missing:
+                let outcome = await work(part, whole: goal, before: finished)
+                guard outcome.isGood else { return outcome }
+                last = outcome.text
+            }
+            finished.append(part)
+        }
+        return Outcome(title: "Done", text: last, isGood: true)
+    }
+
+    @MainActor
+    private func quick(_ part: String) async -> Quick {
+        let list = BoulderPhrases.simple(part)
+        let words = list.joined(separator: " ")
+        let front = NSWorkspace.shared.frontmostApplication
+        let done = Quick.done("That's done.")
+
+        if AXIsProcessTrusted(), Self.isBrowser(front) {
             let keys: String?
             switch words {
-            case "close tab", "close the tab", "close this tab", "close my tab", "close the current tab", "close that tab": keys = "cmd+w"
+            case "close tab", "close the tab", "close this tab", "close my tab", "close the current tab", "close that tab", "close it",
+                 "close the tab out", "close that": keys = "cmd+w"
             case "new tab", "open tab", "open a tab", "open new tab", "open a new tab": keys = "cmd+t"
-            case "next tab", "go to the next tab", "switch tab", "switch tabs": keys = "ctrl+tab"
-            case "previous tab", "last tab", "go to the previous tab", "go back a tab": keys = "ctrl+shift+tab"
+            case "next tab", "go to the next tab", "go to next tab", "switch tab", "switch tabs": keys = "ctrl+tab"
+            case "previous tab", "last tab", "go to the previous tab", "go back a tab", "go to the last tab": keys = "ctrl+shift+tab"
             case "reopen tab", "reopen the tab", "reopen that tab", "open the tab again": keys = "cmd+shift+t"
+            case "go back": keys = "cmd+["
+            case "go forward": keys = "cmd+]"
+            case "refresh", "reload", "refresh the page", "refresh this page", "reload the page": keys = "cmd+r"
             default: keys = nil
             }
             if let keys, let (code, flags) = Self.shortcut(keys) {
                 press(key: code, flags: flags)
-                FlowerHaptics.step()
-                return true
+                return done
             }
         }
-        for start in ["open up ", "open ", "go to ", "launch "] where words.hasPrefix(start) {
-            let name = words.dropFirst(start.count).replacingOccurrences(of: " ", with: "")
-            guard let app = FlowbarQuickApp.catalog.first(where: {
-                $0.name.lowercased().replacingOccurrences(of: " ", with: "") == name
-            }) else { break }
-            app.open()
-            FlowerHaptics.step()
-            return true
+        if ["scroll down", "scroll down a bit", "scroll up", "scroll up a bit"].contains(words) {
+            let way: Int32 = words.contains("up") ? 12 : -12
+            CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: way, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+            return done
         }
-        return false
+
+        func rest(after starts: [String]) -> String? {
+            for start in starts where words.hasPrefix(start + " ") { return String(words.dropFirst(start.count + 1)) }
+            return nil
+        }
+
+        if let name = rest(after: ["remember this page as", "remember this site as", "remember this tab as", "remember this website as",
+                                   "remember this as", "save this page as", "save this site as", "save this tab as", "save this website as"]) {
+            guard let front, AXIsProcessTrusted() else { return .missing }
+            await describe(front.processIdentifier)
+            let process = front.processIdentifier
+            let address = await Task.detached { BoulderEyes.address(in: process) }.value
+            guard let address, BoulderPlaces.shared.add(name, address: address) else {
+                return .done("I couldn't read this page's address. Add it in Settings, under Places.")
+            }
+            return .done("Got it. Say go to \(BoulderPhrases.target(name)) any time.")
+        }
+        if let wish = rest(after: ["search google for", "search the web for", "search for", "google", "search"]), !wish.contains(" on ") {
+            return openSearch("https://www.google.com/search", "q", wish) ? done : .missing
+        }
+        if var wish = rest(after: ["play"]), !["it", "this", "the video", "this video", "that"].contains(wish) {
+            for ending in [" on youtube", " in youtube"] where wish.hasSuffix(ending) { wish = String(wish.dropLast(ending.count)) }
+            guard !wish.contains(" on "), openSearch("https://www.youtube.com/results", "search_query", wish) else { return .missing }
+            await pause(1.8)
+            return .more("On this YouTube results page, press the title of the first video that fits “\(wish)” and is not an ad. That finishes the goal.")
+        }
+        if let wish = rest(after: ["click on", "click", "press on", "press", "tap on", "tap", "select"]) {
+            return await pressNamed(BoulderPhrases.target(wish).replacingOccurrences(of: " button", with: "").replacingOccurrences(of: " link", with: ""))
+                ? done : .missing
+        }
+        guard let wish = rest(after: ["go back to", "go to", "go on", "go on to", "take me to", "navigate to", "switch to", "pull up", "open up", "open", "launch",
+                                      "visit"]) else { return .missing }
+        return await open(BoulderPhrases.target(wish))
+    }
+
+    private func openSearch(_ address: String, _ name: String, _ wish: String) -> Bool {
+        var parts = URLComponents(string: address)
+        parts?.queryItems = [URLQueryItem(name: name, value: wish)]
+        guard let url = parts?.url else { return false }
+        return NSWorkspace.shared.open(url)
+    }
+
+    /// Lets an app tell what is on its pages, once per job.
+    @MainActor
+    private func describe(_ process: pid_t) async {
+        guard process != 0, described.insert(process).inserted else { return }
+        BoulderEyes.setPageReading(true, in: process)
+        await pause(0.3)
+    }
+
+    /// Finds what "go to …" means: a remembered place, a known app or site, an
+    /// open tab, an app on this Mac, a bookmark, something on the page, or a search.
+    @MainActor
+    private func open(_ target: String) async -> Quick {
+        guard !target.isEmpty else { return .missing }
+        let done = Quick.done("That's done.")
+        if let url = BoulderPlaces.shared.find(target) {
+            NSWorkspace.shared.open(url)
+            return done
+        }
+        let joined = target.replacingOccurrences(of: " ", with: "")
+        if let app = FlowbarQuickApp.catalog.first(where: { $0.name.lowercased().replacingOccurrences(of: " ", with: "") == joined }) {
+            app.open()
+            return done
+        }
+        if joined.range(of: #"^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(/.*)?$"#, options: .regularExpression) != nil, let url = URL(string: "https://" + joined) {
+            NSWorkspace.shared.open(url)
+            return done
+        }
+        // "The first email" or "this link" can only be found by looking.
+        let pointing: Set<String> = ["first", "second", "third", "last", "next", "this", "that", "it", "link", "button", "email", "message", "video", "result", "top", "bottom"]
+        let list = target.split(separator: " ").map(String.init)
+        if !pointing.isDisjoint(with: list) { return .missing }
+
+        if AXIsProcessTrusted() {
+            let front = NSWorkspace.shared.frontmostApplication
+            var browsers = NSWorkspace.shared.runningApplications.filter { Self.isBrowser($0) && $0.activationPolicy == .regular }
+            if let index = browsers.firstIndex(where: { $0 == front }) { browsers.swapAt(0, index) }
+            for browser in browsers {
+                let process = browser.processIdentifier
+                await describe(process)
+                if await Task.detached(operation: { BoulderEyes.showTab(target, in: process) }).value {
+                    browser.activate()
+                    return done
+                }
+            }
+        }
+        if let app = Self.installedApp(target) {
+            _ = try? await NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+            return done
+        }
+        let bookmark = await Task.detached { BoulderPlaces.bookmark(target) }.value
+        if let bookmark {
+            NSWorkspace.shared.open(bookmark)
+            return done
+        }
+        if await pressNamed(target) { return done }
+        guard list.count <= 6, openSearch("https://www.google.com/search", "q", target) else { return .missing }
+        guard thinker != nil else { return .done("I searched for \(target). Open the right page, then say: remember this page as \(target).") }
+        await pause(1.6)
+        return .more("These are search results for “\(target)”. Press the result that is the real website for it. Prefer the official one and never an ad. If several fit or you are not sure, use ask. That finishes the goal.")
+    }
+
+    private static func installedApp(_ name: String) -> URL? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        for folder in ["/Applications", "/System/Applications", "/System/Applications/Utilities", home + "/Applications"] {
+            for file in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where file.hasSuffix(".app") {
+                let title = String(file.dropLast(4)).lowercased()
+                if title == name || title == "google " + name || title == "microsoft " + name { return URL(fileURLWithPath: folder + "/" + file) }
+            }
+        }
+        return nil
+    }
+
+    /// Presses the thing in the front window that has exactly this name.
+    @MainActor
+    private func pressNamed(_ name: String) async -> Bool {
+        guard !name.isEmpty, AXIsProcessTrusted(), let front = NSWorkspace.shared.frontmostApplication else { return false }
+        let process = front.processIdentifier
+        await describe(process)
+        guard let screen = BoulderEyes.screen(of: process) ?? BoulderEyes.screenUnderPointer else { return false }
+        let area = CGDisplayBounds(BoulderEyes.displayID(of: screen))
+        let elements = await Task.detached { BoulderEyes.elements(of: process, on: area) }.value
+        guard let match = elements.first(where: { BoulderPhrases.words($0.name).joined(separator: " ") == name }),
+              let step = Step("{\"do\":\"press\",\"id\":\(match.id)}") else { return false }
+        return await perform(step, elements: elements, area: area, app: front).hasPrefix("pressed")
     }
 
     func stop() {
@@ -143,9 +294,20 @@ final class BoulderHands: ObservableObject {
         FlowbarMiniBot.shared.setClickThrough(false)
         for process in described { BoulderEyes.setPageReading(false, in: process) }
         described = []
-        guard !outcome.isQuiet else { return }
+        let after = ending
+        ending = nil
+        let isPlain = outcome.isGood && outcome.text == "That's done."
+        if outcome.isQuiet || isPlain {
+            // It shows on the screen that it worked, so it needs no words.
+            if isPlain {
+                NSSound(named: "Glass")?.play()
+                FlowerHaptics.alert()
+            }
+            after?("")
+            return
+        }
         tell(outcome.title, outcome.text, isGood: outcome.isGood)
-        if spoken { BoulderSpeech.shared.say(outcome.text) }
+        if let after { after(outcome.text) } else if spoken { BoulderSpeech.shared.say(outcome.text) }
     }
 
     private func tell(_ title: String, _ text: String, isGood: Bool) {
@@ -216,47 +378,98 @@ final class BoulderHands: ObservableObject {
         }
     }
 
+    /// The AI that decides the steps: one that can see if there is one, else any that can read.
+    private var thinker: (provider: FlowbarAIProvider, sees: Bool)? {
+        let settings = FlowbarSettings.shared
+        let seeing = FlowbarTutorEngine.shared.provider
+        if let seeing, settings.service(behind: seeing) != .local { return (seeing, true) }
+        // A quick one online that only reads beats a slow one on this Mac.
+        if settings.hasKey(for: .groq) { return (.groq, false) }
+        guard let seeing else { return nil }
+        return (seeing, true)
+    }
+
     @MainActor
-    private func work(_ goal: String) async -> Outcome {
+    private func work(_ goal: String, whole: String, before past: [String]) async -> Outcome {
+        guard AXIsProcessTrusted() else {
+            _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+            return Outcome(title: "Turn on Accessibility", text: "Boulder needs it to click and type. Switch Boulder on in the window that opened, then ask again.", isGood: false)
+        }
+        guard let (provider, sees) = thinker else {
+            return Outcome(title: "Connect an AI first", text: "This part needs one, such as Gemini. Its key is free.", isGood: false)
+        }
+        if sees, !CGPreflightScreenCaptureAccess() {
+            _ = CGRequestScreenCaptureAccess()
+            return Outcome(title: "Turn on Screen Recording", text: "Boulder needs it to see the screen. Switch Boulder on, reopen it, then ask again.", isGood: false)
+        }
+        // Boulder's own windows must not catch the clicks.
+        BoulderBoard.shared.close()
+        FlowbarMiniBot.shared.setClickThrough(true)
+        if companion == nil {
+            companion = BoulderCompanion()
+            companion?.show()
+        }
+        status = "Looking…"
+        let isGemini = FlowbarSettings.shared.service(behind: provider) == .gemini
+        // The small one is quickest. The chosen one takes over when that has trouble.
+        var model: String? = isGemini ? FlowbarAIService.quickGeminiModel : nil
         var done: [String] = []
         var confusions = 0
-        var before = ""
+        var last = ""
         var repeats = 0
-        try? await Task.sleep(nanoseconds: 400_000_000)
+        await pause(0.15)
         for _ in 0..<Self.maximumSteps {
             guard !Task.isCancelled else { return stopped }
-            guard let screen = BoulderEyes.screenUnderPointer, let provider = FlowbarTutorEngine.shared.provider,
-                  let picture = await BoulderEyes.capture(screen) else {
-                return Outcome(title: "I can't see the screen", text: "Check Screen Recording in System Settings.", isGood: false)
-            }
-            let area = CGDisplayBounds(BoulderEyes.displayID(of: screen))
             let front = NSWorkspace.shared.frontmostApplication
             let process = front?.processIdentifier ?? 0
-            if process != 0, described.insert(process).inserted {
-                BoulderEyes.setPageReading(true, in: process)
-                await pause(0.5)
+            await describe(process)
+            guard let screen = BoulderEyes.screen(of: process) ?? BoulderEyes.screenUnderPointer else {
+                return Outcome(title: "I can't see the screen", text: "Try again in a moment.", isGood: false)
             }
-            let elements = await Task.detached { BoulderEyes.elements(of: process, on: area) }.value
+            let area = CGDisplayBounds(BoulderEyes.displayID(of: screen))
+            async let looking = Task.detached { BoulderEyes.elements(of: process, on: area) }.value
+            var picture: String?
+            if sees { picture = await BoulderEyes.capture(screen, width: 1120)?.base64EncodedString() }
+            let elements = await looking
+            guard picture != nil || !elements.isEmpty else {
+                return Outcome(title: "I can't see this app", text: sees ? "Check Screen Recording in System Settings." : "Connect an AI that can see, such as Gemini.", isGood: false)
+            }
             let list = elements.map { "\($0.id). \($0.role.dropFirst(2)) \"\($0.name)\"" }.joined(separator: "\n")
             let prompt = """
             The user's goal: \(goal)
+            \(whole == goal ? "" : "It is one part of what they said: “\(whole)”. Do only this part; the others are done before or after it. Done before: \(past.isEmpty ? "nothing" : past.joined(separator: "; ")).")
 
             Front app: \(front?.localizedName ?? "none")
             Can be pressed:
             \(list.isEmpty ? "(this app does not say; use x and y)" : list)
+            \(picture == nil ? "There is no picture this time, so use only ids and keys." : "")
 
             Done so far:
-            \(done.isEmpty ? "nothing" : done.suffix(15).joined(separator: "\n"))
+            \(done.isEmpty ? "nothing" : done.suffix(12).joined(separator: "\n"))
             """
-            let reply: String
+            var reply = ""
             do {
-                reply = try await ask(provider, prompt, picture)
+                do {
+                    reply = try await FlowbarAIService.shared.ask(provider, prompt: prompt, system: Self.instructions, imageBase64PNG: picture,
+                                                                  fast: true, geminiModel: model)
+                } catch FlowbarAIError.httpError(_, let code, _) where [404, 429, 500, 503].contains(code) {
+                    if model != nil {
+                        // Each model has a limit of its own.
+                        model = nil
+                    } else {
+                        status = "Waiting for the AI…"
+                        try await Task.sleep(nanoseconds: 9_000_000_000)
+                    }
+                    reply = try await FlowbarAIService.shared.ask(provider, prompt: prompt, system: Self.instructions, imageBase64PNG: picture,
+                                                                  fast: true, geminiModel: model)
+                }
             } catch {
                 return Task.isCancelled ? stopped : Outcome(title: "The AI stopped answering", text: error.localizedDescription, isGood: false)
             }
             guard !Task.isCancelled else { return stopped }
             guard let step = Step(reply) else {
                 confusions += 1
+                model = nil
                 if confusions > 2 { return Outcome(title: "I got stuck", text: "The AI's answers made no sense. Try a smaller task.", isGood: false) }
                 done.append("(your last reply was not one JSON object)")
                 continue
@@ -275,8 +488,9 @@ final class BoulderHands: ObservableObject {
             }
             // The same step over and over means the job is over or stuck.
             let mark = "\(step.kind) \(step.row["id"] ?? "") \(step.row["x"] ?? "") \(step.row["y"] ?? "") \(step.row["keys"] ?? "") \(step.text)"
-            repeats = mark == before && !["scroll", "wait"].contains(step.kind) ? repeats + 1 : 0
-            before = mark
+            repeats = mark == last && !["scroll", "wait"].contains(step.kind) ? repeats + 1 : 0
+            last = mark
+            if repeats == 1 { model = nil }
             if repeats >= 2 {
                 return Outcome(title: "I stopped", text: "I kept doing the same thing. Tell me what's left.", isGood: false)
             }
@@ -286,17 +500,6 @@ final class BoulderHands: ObservableObject {
     }
 
     private var stopped: Outcome { Outcome(title: "Stopped", text: "", isGood: false, isQuiet: true) }
-
-    private func ask(_ provider: FlowbarAIProvider, _ prompt: String, _ picture: Data) async throws -> String {
-        let image = picture.base64EncodedString()
-        do {
-            return try await FlowbarAIService.shared.ask(provider, prompt: prompt, system: Self.instructions, imageBase64PNG: image)
-        } catch FlowbarAIError.httpError(_, let code, _) where [429, 500, 503].contains(code) {
-            // Free plans allow only so many questions a minute.
-            try await Task.sleep(nanoseconds: 15_000_000_000)
-            return try await FlowbarAIService.shared.ask(provider, prompt: prompt, system: Self.instructions, imageBase64PNG: image)
-        }
-    }
 
     // MARK: - Doing a step
 
@@ -332,7 +535,7 @@ final class BoulderHands: ObservableObject {
             await glide(to: target.point)
             guard !Task.isCancelled else { return "stopped" }
             click(target.point, right: step.kind == "right", count: step.kind == "double" ? 2 : 1)
-            await pause(1.0)
+            await pause(0.55)
             return "pressed \(name.isEmpty ? "there" : name)"
 
         case "type":
@@ -346,7 +549,7 @@ final class BoulderHands: ObservableObject {
             await write(step.text)
             guard !Task.isCancelled else { return "stopped" }
             if enter { press(key: CGKeyCode(kVK_Return), flags: []) }
-            await pause(enter ? 1.6 : 0.5)
+            await pause(enter ? 1.2 : 0.2)
             return "typed it"
 
         case "key":
@@ -358,13 +561,13 @@ final class BoulderHands: ObservableObject {
                 guard await confirmed("Press \(keys)?") else { return "the user said no" }
             }
             press(key: code, flags: flags)
-            await pause(0.9)
+            await pause(0.45)
             return "pressed \(keys)"
 
         case "scroll":
             let amount = Int32(max(-10, min(10, step.number("amount") ?? 5)))
             CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -amount * 3, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
-            await pause(0.7)
+            await pause(0.35)
             return "scrolled"
 
         case "open":
@@ -374,16 +577,16 @@ final class BoulderHands: ObservableObject {
                 guard await confirmed("Open a long address on \(url.host ?? "a website")?") else { return "the user said no" }
             }
             NSWorkspace.shared.open(url)
-            await pause(3)
+            await pause(1.6)
             return "opened \(url.host ?? "it")"
 
         case "app":
             let result = await BoulderPlugins.run("/usr/bin/open", ["-a", step.text])
-            await pause(1.6)
+            await pause(1.0)
             return result.ok ? "opened" : "there is no app with that name"
 
         case "wait":
-            await pause(2.5)
+            await pause(1.5)
             return "waited"
 
         default:
@@ -435,7 +638,7 @@ final class BoulderHands: ObservableObject {
     @MainActor
     private func glide(to point: CGPoint) async {
         let start = CGEvent(source: nil)?.location ?? point
-        let steps = 16
+        let steps = 10
         for index in 1...steps {
             let part = CGFloat(index) / CGFloat(steps)
             let eased = part * part * (3 - 2 * part)

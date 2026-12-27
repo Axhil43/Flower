@@ -10,6 +10,9 @@ struct FlowbarSettingsView: View {
     @ObservedObject private var ai = FlowbarAIService.shared
     @ObservedObject private var local = FlowerLocalAI.shared
     @ObservedObject private var training = FlowbarTraining.shared
+    @ObservedObject private var knownPlaces = BoulderPlaces.shared
+    @State private var placeName = ""
+    @State private var placeAddress = ""
     @ObservedObject private var wake = BoulderWake.shared
     @ObservedObject private var guide = BoulderGuide.shared
     @ObservedObject private var speech = BoulderSpeech.shared
@@ -113,6 +116,8 @@ struct FlowbarSettingsView: View {
                     Button("Get natural Mac voices…") { BoulderSpeech.openVoiceDownloads() }.controlSize(.small)
                 }
 
+                section("Places") { places }
+
                 section("Notch and panel") {
                     HStack {
                         label("Boulder opens at")
@@ -189,6 +194,33 @@ struct FlowbarSettingsView: View {
             guard dock.isVisible else { return }
             canRecordScreen = CGPreflightScreenCaptureAccess()
             hasAccessibility = AXIsProcessTrusted()
+        }
+    }
+
+    @ViewBuilder
+    private var places: some View {
+        caption("Teach Boulder where things are. Open a page and say “remember this page as home access center”, or add it here. Then “go to home access center” opens it at once.")
+        ForEach(knownPlaces.all) { place in
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    label(place.name)
+                    caption(place.address).lineLimit(1)
+                }
+                Spacer()
+                FlowerIconButton(symbol: "trash", help: "Forget this place") { knownPlaces.remove(place) }
+            }
+        }
+        HStack {
+            TextField("Name", text: $placeName).flowerField()
+            TextField("Address", text: $placeAddress).flowerField()
+            Button("Add") {
+                if knownPlaces.add(placeName, address: placeAddress) {
+                    placeName = ""
+                    placeAddress = ""
+                }
+            }
+            .controlSize(.small)
+            .disabled(placeName.isEmpty || placeAddress.isEmpty)
         }
     }
 

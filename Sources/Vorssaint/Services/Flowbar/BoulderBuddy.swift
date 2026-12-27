@@ -233,7 +233,7 @@ final class BoulderTalk: ObservableObject {
             fail(trouble)
         } else if quiet > 0.6, BoulderStop.isWhole(heard) {
             BoulderStop.everything()
-        } else if !heard.isEmpty, quiet > 1.7 || !voice.isListening {
+        } else if !heard.isEmpty, quiet > 1.1 || !voice.isListening {
             ask()
         } else if heard.isEmpty, quiet > 25 || (microphoneRan && !voice.isListening) {
             fail("I didn't hear anything. Start it again when you want to talk.")
@@ -248,11 +248,27 @@ final class BoulderTalk: ObservableObject {
         }
     }
 
+    /// Does it, then goes on listening.
+    private func perform(_ request: String) {
+        BoulderHands.shared.start(request) { [weak self] words in
+            guard let self, self.phase == .thinking else { return }
+            guard !words.isEmpty else { return self.listen() }
+            self.said = words
+            self.phase = .speaking
+            BoulderSpeech.shared.say(words) { [weak self] in
+                guard let self, self.phase == .speaking else { return }
+                self.listen()
+            }
+        }
+    }
+
     private func ask() {
         timer?.invalidate()
         FlowbarVoice.shared.stop()
         phase = .thinking
         let question = heard
+        // "Go to …" gets done. A chat model would only talk about it.
+        if BoulderPhrases.isCommand(question) { return perform(question) }
         let ai = FlowbarAIService.shared
         let provider = self.provider
         asking = Task { @MainActor in
@@ -269,9 +285,8 @@ final class BoulderTalk: ObservableObject {
             phase = .speaking
             // Asked for aloud, so it starts without another press, in the user's own words.
             if answer.actions?.contains(where: { $0.plugin == BoulderPlugin.control.rawValue }) == true {
-                stop()
-                BoulderHands.shared.start(question, spoken: true)
-                return
+                phase = .thinking
+                return perform(question)
             }
             BoulderSpeech.shared.say(answer.text) { [weak self] in
                 guard let self, self.phase == .speaking else { return }

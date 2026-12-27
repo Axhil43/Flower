@@ -33,6 +33,12 @@ It needs Accessibility, Microphone, Speech Recognition and Screen Recording. One
 
 **Voices**: "studio" ones come from Gemini and need its key. A free key covers about 10 replies a day, then the Mac's voice steps in; what is said goes to Google. "Natural" ones are free Premium voices that run on your Mac without a limit; get them with the button there.
 
+## Going to places
+
+"Go to …" and "open …" look in this order: places you taught it, the Apps tab, web addresses, open browser tabs, apps on your Mac, bookmarks, a button with that name, then a web search. All but the last need no AI and open at once. Bookmarks and tab titles are read on your Mac only.
+
+To teach it a place, open the page and say "remember this page as home access center", or add it under Settings, Places.
+
 ## Boulder uses your Mac
 
 Say it while holding the key, type `/do go to my home access center`, or ask in the chat and press the button. Boulder looks at the screen, clicks and types, step by step.
@@ -40,7 +46,7 @@ Say it while holding the key, type `/do go to my home access center`, or ask in 
 - **Esc** or the stop button in the notch stops it. It waits while you move the mouse.
 - It asks first before things like sending, buying, submitting or deleting, and before every step in Terminal, System Settings and password managers.
 - It does not type into password fields. Sign in yourself, then ask again.
-- Every step sends a picture of your screen to the AI named in the Teach tab. Close what it should not see.
+- Steps that need looking send a picture of your screen, or with Groq only the names of its buttons, to the AI. Close what it should not see.
 - It can misread a page or press the wrong thing, so watch it with anything important. Free AI plans may make it pause.
 - To switch it off: Apps, Plugins, "Use my Mac".
 

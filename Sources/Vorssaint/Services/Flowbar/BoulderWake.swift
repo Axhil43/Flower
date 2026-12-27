@@ -169,7 +169,7 @@ final class BoulderWake: ObservableObject {
         let now = Date()
         if isAwake {
             let quiet = now.timeIntervalSince(lastChange)
-            if !command.isEmpty, quiet > 1.5 {
+            if !command.isEmpty, quiet > 1.0 {
                 finish()
             } else if command.isEmpty, quiet > 6 {
                 halt()
