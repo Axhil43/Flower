@@ -32,11 +32,13 @@ DEV=0
 INSTALL=0
 TEST=0
 TEST_ARGS=()
+CHECK=0
 for arg in "$@"; do
     case "$arg" in
         --dev)     DEV=1 ;;
         --install) INSTALL=1 ;;
         --test)    TEST=1 ;;
+        --check)   CHECK=1 ;;
         --test-suite=*) TEST=1; TEST_ARGS+=("--suite=${arg#*=}") ;;
         --list-tests) TEST=1; TEST_ARGS+=(--list) ;;
     esac
@@ -664,6 +666,14 @@ fi
 
 echo "▸ Compiling ($BUILD_CONFIGURATION) against $(basename "$SDK")…"
 APP_SOURCES=(Sources/Vorssaint/**/*.swift)
+if (( CHECK )); then
+    # Only looks for errors: nothing is built, so it needs little disk space.
+    swiftc -typecheck -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
+        -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
+        "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" \
+        "${BUILD_VARIANT_FLAGS[@]}" "${APP_SOURCES[@]}"
+    exit $?
+fi
 if (( ! DEV )); then
     # A release starts from an empty build directory, so nothing an earlier
     # build left behind (an old icon catalog, a staged bundle) can reach it.
