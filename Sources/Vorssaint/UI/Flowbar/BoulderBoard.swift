@@ -90,7 +90,7 @@ final class BoulderBoard: ObservableObject {
         panel.hidesOnDeactivate = false
         panel.isMovableByWindowBackground = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.appearance = NSAppearance(named: .aqua)
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.onDismiss = { [weak self] in self?.close() }
         panel.contentView = NSHostingView(rootView: BoulderBoardView())
         return panel
@@ -127,7 +127,7 @@ struct BoulderBoardView: View {
             .flowerInterior()
         }
         .padding(FlowerStyle.gap)
-        .background(FlowerStyle.accent)
+        .background(FlowerStyle.side)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(.white.opacity(0.25), lineWidth: 1))
         .onChange(of: tutor.lesson?.title) { _, _ in strokes = [] }

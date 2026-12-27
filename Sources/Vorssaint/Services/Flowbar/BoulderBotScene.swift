@@ -7,8 +7,7 @@ import simd
 
 enum BoulderMood { case idle, thinking, listening, speaking, happy, working }
 
-/// The 3D character on the desktop: a small stone figure with snow on its
-/// head, a tool belt and a hammer. It breathes, blinks, looks at the pointer,
+/// The 3D character on the desktop: a small stone figure with a tool belt and a hammer. It breathes, blinks, looks at the pointer,
 /// hops, waves and swings its tool.
 final class BoulderBotScene: SCNView {
     var mood: BoulderMood = .idle {
@@ -68,13 +67,13 @@ final class BoulderBotScene: SCNView {
     // MARK: - Building
 
     private func build(in scene: SCNScene) {
-        body.addChildNode(Self.rock(detail: 3, seed: 0.7, scale: SIMD3(1.08, 0.95, 0.98), snow: true))
+        body.addChildNode(Self.rock(detail: 3, seed: 0.7, scale: SIMD3(1.08, 0.95, 0.98)))
         for (index, side) in [Float(-1), 1].enumerated() {
-            let hand = Self.rock(detail: 2, seed: Float(index) + 2, scale: SIMD3(0.24, 0.22, 0.22), snow: false)
+            let hand = Self.rock(detail: 2, seed: Float(index) + 2, scale: SIMD3(0.24, 0.22, 0.22))
             hand.simdPosition = Self.handHome(index)
             body.addChildNode(hand)
             hands.append(hand)
-            let foot = Self.rock(detail: 2, seed: Float(index) + 4, scale: SIMD3(0.32, 0.17, 0.38), snow: false)
+            let foot = Self.rock(detail: 2, seed: Float(index) + 4, scale: SIMD3(0.32, 0.17, 0.38))
             foot.simdPosition = SIMD3(side * 0.42, -0.96, 0.25)
             figure.addChildNode(foot)
         }
@@ -225,7 +224,7 @@ final class BoulderBotScene: SCNView {
     }
 
     /// A ball of flat faces, pushed in and out a little so it looks like stone.
-    private static func rock(detail: Int, seed: Float, scale: SIMD3<Float>, snow: Bool) -> SCNNode {
+    private static func rock(detail: Int, seed: Float, scale: SIMD3<Float>) -> SCNNode {
         func bump(_ p: SIMD3<Float>) -> Float {
             let slow: Float = 0.055 * sin(p.x * 3.1 + seed) * cos(p.z * 2.7 - seed)
             let tilt: Float = 0.04 * sin(p.y * 4.3 + p.z * 2 + seed * 2)
@@ -237,17 +236,14 @@ final class BoulderBotScene: SCNView {
         var colors: [Float] = []
         for face in ball(detail: detail) {
             let middle = (face.0 + face.1 + face.2) / 3
-            let edge: Float = 0.36 + 0.10 * sin(atan2(middle.z, middle.x) * 5 + 1)
-            let isSnow = snow && middle.y > edge
-            let push: Float = isSnow ? 1.05 : 1
             let corners = [face.0, face.1, face.2].map { (corner: SIMD3<Float>) -> SIMD3<Float> in
-                let amount: Float = bump(corner) * push
+                let amount: Float = bump(corner)
                 return corner * amount * scale
             }
             let normal = simd_normalize(simd_cross(corners[1] - corners[0], corners[2] - corners[0]))
             let mix: Float = 0.5 + 0.5 * sin(middle.x * 12.9 + middle.y * 78.2 + middle.z * 37.7)
             let shade: Float = 0.88 + 0.24 * mix
-            let color: SIMD3<Float> = isSnow ? SIMD3(0.95, 0.98, 1) : SIMD3(0.45, 0.55, 0.64) * shade
+            let color: SIMD3<Float> = SIMD3(0.45, 0.55, 0.64) * shade
             for corner in corners {
                 points.append(SCNVector3(corner))
                 normals.append(SCNVector3(normal))

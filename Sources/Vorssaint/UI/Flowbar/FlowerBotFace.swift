@@ -23,25 +23,13 @@ private struct BoulderShape: Shape {
     }
 }
 
-/// Snow on top, with a melting edge.
-private struct SnowCapShape: Shape {
-    private static let edge: [(CGFloat, CGFloat)] = [
-        (0.0, 0.40), (0.16, 0.37), (0.24, 0.47), (0.33, 0.35), (0.45, 0.33), (0.55, 0.43),
-        (0.65, 0.32), (0.78, 0.34), (0.86, 0.44), (1.0, 0.38)
-    ]
+/// Flat faces of the stone, lighter on top and darker at the side.
+private struct BoulderFacet: Shape {
+    let corners: [(CGFloat, CGFloat)]
 
     func path(in rect: CGRect) -> Path {
-        let points = Self.edge.map { CGPoint(x: rect.minX + $0.0 * rect.width, y: rect.minY + $0.1 * rect.height) }
         var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: points[0])
-        for index in 1..<(points.count - 1) {
-            let next = points[index + 1]
-            let end = index == points.count - 2 ? next
-                : CGPoint(x: (points[index].x + next.x) / 2, y: (points[index].y + next.y) / 2)
-            path.addQuadCurve(to: end, control: points[index])
-        }
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLines(corners.map { CGPoint(x: rect.minX + $0.0 * rect.width, y: rect.minY + $0.1 * rect.height) })
         path.closeSubpath()
         return path
     }
@@ -86,11 +74,12 @@ struct FlowerBotFace: View {
                                               Color(red: 0.33, green: 0.42, blue: 0.51)],
                                      startPoint: .top, endPoint: .bottom))
                 .shadow(color: .black.opacity(0.3), radius: size * 0.04, y: size * 0.03)
-            SnowCapShape()
-                .fill(LinearGradient(colors: [.white, Color(red: 0.84, green: 0.92, blue: 0.98)],
-                                     startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.46)))
-                .clipShape(BoulderShape())
-            // So the snow also shows on a white background.
+            ZStack {
+                BoulderFacet(corners: [(0, 0), (1, 0), (0.86, 0.28), (0.56, 0.36), (0.22, 0.30), (0, 0.45)]).fill(.white.opacity(0.20))
+                BoulderFacet(corners: [(1, 0), (1, 1), (0.66, 1), (0.74, 0.70), (0.86, 0.28)]).fill(.black.opacity(0.16))
+                BoulderFacet(corners: [(0, 1), (0, 0.60), (0.20, 0.76), (0.44, 1)]).fill(.black.opacity(0.10))
+            }
+            .clipShape(BoulderShape())
             BoulderShape()
                 .stroke(Color(red: 0.45, green: 0.57, blue: 0.67).opacity(0.7), lineWidth: max(size * 0.012, 0.5))
 

@@ -10,7 +10,7 @@ struct BoulderPluginsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Ask in the chat, such as “remind me to study at 5” or “open Spotify”. Boulder shows a button, and nothing happens until you press it.")
+                Text("Ask in the chat, such as “remind me to study at 5” or “open Spotify”. Boulder shows a button, and nothing happens until you press it. By voice it does it right away.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

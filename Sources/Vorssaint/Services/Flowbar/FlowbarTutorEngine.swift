@@ -87,13 +87,16 @@ final class FlowbarTutorEngine: ObservableObject {
         let settings = FlowbarSettings.shared
         let chosen = FlowbarAIService.shared.activeProvider
         func canSee(_ provider: FlowbarAIProvider) -> Bool {
-            let real = settings.service(behind: provider)
-            if real == .group || real == .groq { return false }
-            if real == .local, settings.boulderRoute != .ollama { return false }
+            if provider == .local {
+                if case .online = settings.boulderRoute { return !BoulderChain.links(seeing: true).isEmpty }
+                return settings.boulderRoute == .ollama
+            }
+            if provider == .extra { return BoulderServices.shared.usable.first?.canSee == true }
+            if provider == .group || provider == .groq { return false }
             return settings.hasKey(for: provider)
         }
         if canSee(chosen) { return chosen }
-        return [FlowbarAIProvider.claude, .gpt, .gemini, .grok, .custom, .local].first(where: canSee)
+        return [FlowbarAIProvider.local, .gemini, .claude, .gpt, .grok, .extra, .custom].first(where: canSee)
     }
 
     /// Turns a picture of the screen into a lesson. Returns true when the user

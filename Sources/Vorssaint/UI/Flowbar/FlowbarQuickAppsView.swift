@@ -5,22 +5,8 @@ import AppKit
 import SwiftUI
 import WebKit
 
-/// Apps that open inside the panel or on their own, and Boulder AI's plugins.
+/// Apps that open inside Boulder or on their own.
 struct FlowbarQuickAppsView: View {
-    @State private var showingPlugins = false
-
-    var body: some View {
-        VStack(spacing: 4) {
-            FlowerSegments(options: [(value: false, label: "Apps"), (value: true, label: "Plugins")],
-                           selection: showingPlugins) { showingPlugins = $0 }
-                .padding(.horizontal, FlowerStyle.pad)
-                .padding(.bottom, 4)
-            if showingPlugins { BoulderPluginsView() } else { FlowbarAppGridView() }
-        }
-    }
-}
-
-private struct FlowbarAppGridView: View {
     @State private var selectedCategory = "All"
     @State private var mirroredURL: URL?
     @State private var mirroredTitle: String = ""

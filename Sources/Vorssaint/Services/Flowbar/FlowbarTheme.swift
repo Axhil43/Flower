@@ -5,32 +5,33 @@ import SwiftUI
 
 /// One set of spacing, shape and colour rules for the whole side panel.
 enum FlowerStyle {
-    /// The teal frame. White text on it is easy to read, and so is it on white.
-    static let accent = Color(red: 0.02, green: 0.47, blue: 0.46)
-    /// Orange that can be read on the white inside.
-    static let warning = Color(red: 0.70, green: 0.32, blue: 0.0)
+    /// Teal that shows on the dark pages and still carries white text.
+    static let accent = Color(red: 0.13, green: 0.62, blue: 0.60)
+    static let warning = Color(red: 1.0, green: 0.64, blue: 0.28)
+    static let page = Color(red: 0.055, green: 0.060, blue: 0.068)
+    static let side = Color(red: 0.090, green: 0.096, blue: 0.106)
     static let gap: CGFloat = 7
     static let cardRadius: CGFloat = 12
     static let controlRadius: CGFloat = 8
     static let pad: CGFloat = 14
-    /// Based on the primary colour, so it shows in light and dark appearance.
+    /// Based on the primary colour, so it shows on any page.
     static let fill = Color.primary.opacity(0.06)
     static let stroke = Color.primary.opacity(0.09)
 }
 
 extension View {
-    /// Controls that sit on the teal frame: light text, white highlights.
+    /// Controls on the frame of a small window.
     func onFlowerFrame() -> some View {
         environment(\.colorScheme, .dark)
     }
 
-    /// The white area inside the teal frame.
+    /// The page inside a small window.
     func flowerInterior(radius: CGFloat = 13) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return self
             .tint(FlowerStyle.accent)
-            .environment(\.colorScheme, .light)
-            .background(Color.white, in: shape)
+            .environment(\.colorScheme, .dark)
+            .background(FlowerStyle.page, in: shape)
             .clipShape(shape)
     }
 
@@ -63,7 +64,6 @@ struct FlowerIconButton: View {
     @State private var hovering = false
     @Environment(\.colorScheme) private var colorScheme
 
-    /// Teal on the white inside, white on the teal frame.
     private var highlight: Color { colorScheme == .dark ? .white : FlowerStyle.accent }
 
     var body: some View {

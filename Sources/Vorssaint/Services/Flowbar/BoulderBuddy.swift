@@ -140,7 +140,7 @@ final class BoulderBuddy: ObservableObject {
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.appearance = NSAppearance(named: .aqua)
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.onDismiss = { [weak self] in self?.card = .closed }
         // Its empty parts are see-through, and clicks there reach what is below.
         panel.contentView = NSHostingView(

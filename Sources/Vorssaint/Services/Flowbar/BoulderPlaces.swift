@@ -82,7 +82,7 @@ final class BoulderPlaces: ObservableObject {
 enum BoulderPhrases {
     static let verbs: Set<String> = [
         "open", "close", "go", "click", "press", "tap", "type", "scroll", "play", "pause", "switch", "quit", "launch", "reopen",
-        "log", "sign", "take", "navigate", "pull", "search", "google", "visit", "refresh", "reload", "remember", "save", "write", "select"
+        "log", "sign", "take", "navigate", "pull", "search", "google", "visit", "refresh", "reload", "remember", "save", "write", "select", "turn", "show"
     ]
     private static let filler: Set<String> = [
         "please", "can", "could", "you", "would", "just", "now", "boulder", "bolder", "hey", "okay", "ok", "so", "um", "uh", "and",
@@ -115,6 +115,8 @@ enum BoulderPhrases {
         if ["write", "select"].contains(first) { return false }
         if ["remember", "save"].contains(first) { return list[1] == "this" && list.contains("as") }
         if first == "take" { return list[1] == "me" }
+        if first == "turn" { return ["on", "off"].contains(list[1]) }
+        if first == "show" { return list.count < 6 && !["me", "how", "why", "that"].contains(list[1]) }
         if first == "pull" { return list[1] == "up" }
         return !["over", "through", "into", "deeper", "of"].contains(list[1])
     }

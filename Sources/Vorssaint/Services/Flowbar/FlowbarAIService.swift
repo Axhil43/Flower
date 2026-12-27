@@ -197,6 +197,9 @@ final class FlowbarAIService: ObservableObject {
             self.messagesByProvider[feed] = list
         }
         var system = tutor.systemPrompt
+        if let project = BoulderProjects.shared.project(of: conversation), !project.instructions.isEmpty {
+            system += "\n\nThis chat belongs to the project “\(project.name)”. The user's instructions for it:\n" + project.instructions
+        }
         if settings.fastAnswers { system += " Keep it short: a few sentences unless more is asked for." }
         // Too much for the small trained model, and several models would each offer the same.
         if feed != .group, powered != .trained, powered != .apple {
@@ -237,6 +240,7 @@ final class FlowbarAIService: ObservableObject {
         if let id = chatIDs[provider] { return id }
         let id = UUID()
         chatIDs[provider] = id
+        if let project = BoulderProjects.shared.currentID { BoulderProjects.shared.move(id, to: project) }
         return id
     }
 
@@ -259,6 +263,7 @@ final class FlowbarAIService: ObservableObject {
     }
 
     func open(_ chat: FlowbarSavedChat) {
+        BoulderProjects.shared.currentID = BoulderProjects.shared.project(of: chat.id)?.id
         if chatIDs[chat.provider] == chat.id {
             activeProvider = chat.provider
             return
@@ -405,15 +410,27 @@ final class FlowbarAIService: ObservableObject {
         fast: Bool = false,
         search: Bool = false,
         geminiModel: String? = nil,
+        service: BoulderServices.Service? = nil,
         onText: TextHandler? = nil
     ) async throws -> String {
         let settings = FlowbarSettings.shared
         if provider == .local {
             switch settings.boulderRoute {
-            case .online(let real):
-                let persona = "You are Boulder AI, the assistant in the Mac app Boulder. You run on \(real.displayName); say so if asked.\n\n"
-                return try await query(real, prompt: prompt, system: persona + system, image: image, history: history,
-                                       fast: fast, search: search && real.canSearchWeb, geminiModel: geminiModel, onText: onText)
+            case .online:
+                // One after another, so a limit or an outage does not stop the answer.
+                var trouble: Error = FlowbarAIError.badResponse("None of the connected AIs can look at pictures. Gemini can, and its key is free.")
+                for link in BoulderChain.links(seeing: image != nil, searching: search) {
+                    let persona = "You are Boulder AI, the assistant in the Mac app Boulder. You run on \(link.name); say so if asked.\n\n"
+                    do {
+                        return try await query(link.provider, prompt: prompt, system: persona + system, image: image, history: history,
+                                               fast: fast, search: search && link.provider.canSearchWeb, geminiModel: geminiModel,
+                                               service: link.service, onText: onText)
+                    } catch where BoulderChain.isWorthAnotherTry(error) && !Task.isCancelled {
+                        trouble = error
+                        BoulderChain.rest(link, seconds: 60)
+                    }
+                }
+                throw trouble
             case .apple:
                 var words = ""
                 if let image {
@@ -425,12 +442,13 @@ final class FlowbarAIService: ObservableObject {
                     prompt: (past + ["User: " + prompt + words]).joined(separator: "\n\n"), system: system
                 )
             case .missing:
-                throw FlowbarAIError.badResponse("Boulder AI needs one connected AI. Gemini and Groq have free keys: open Settings.")
+                throw FlowbarAIError.badResponse("Boulder AI needs one connected AI. Gemini, Groq and OpenRouter have free keys: open Settings.")
             case .trained, .ollama:
                 break
             }
         }
-        let auth = try headers(for: provider)
+        let further = provider == .extra ? service ?? BoulderServices.shared.usable.first : nil
+        let auth = try headers(for: provider, service: further)
         var messages: [[String: Any]] = history.map { ["role": $0.role, "content": $0.text] }
 
         switch provider {
@@ -531,12 +549,14 @@ final class FlowbarAIService: ObservableObject {
                 (event["message"] as? [String: Any])?["content"] as? String
             }
 
-        case .grok, .groq, .custom:
+        case .grok, .groq, .custom, .extra:
             let address: String
             if provider == .grok {
                 address = Self.grokServer
             } else if provider == .groq {
                 address = Self.groqServer
+            } else if let further {
+                address = further.address
             } else if let base = FlowbarServerClient.url(from: settings.customURL) {
                 address = base.absoluteString
             } else {
@@ -551,13 +571,13 @@ final class FlowbarAIService: ObservableObject {
             }
             let first: [String: Any] = ["role": "system", "content": system]
             let turn: [String: Any] = ["role": "user", "content": content]
-            let model = provider == .grok ? settings.grokModel : (provider == .groq ? settings.groqModel : settings.customModel)
+            let model = provider == .grok ? settings.grokModel : (provider == .groq ? settings.groqModel : further?.model ?? settings.customModel)
             return try await stream(
                 address + "/chat/completions", headers: auth,
                 body: ["model": model, "stream": true,
                        "messages": [first] + messages + [turn]],
                 optional: fast && provider == .groq ? ["reasoning_effort": "low"] : [:],
-                provider: provider.displayName, onText: onText, piece: Self.chatPiece
+                provider: further?.name ?? provider.displayName, onText: onText, piece: Self.chatPiece
             )
 
         case .group:
@@ -637,7 +657,7 @@ final class FlowbarAIService: ObservableObject {
         return String((message ?? body).prefix(300))
     }
 
-    private func headers(for provider: FlowbarAIProvider) throws -> [String: String] {
+    private func headers(for provider: FlowbarAIProvider, service: BoulderServices.Service? = nil) throws -> [String: String] {
         let settings = FlowbarSettings.shared
         let raw: String
         switch provider {
@@ -650,6 +670,10 @@ final class FlowbarAIService: ObservableObject {
         case .custom:
             // Some self-hosted models need no key.
             let key = settings.customAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            return key.isEmpty ? [:] : ["authorization": "Bearer \(key)"]
+        case .extra:
+            guard let service else { throw FlowbarAIError.missingAPIKey("further AI") }
+            let key = BoulderServices.shared.key(for: service.id)
             return key.isEmpty ? [:] : ["authorization": "Bearer \(key)"]
         case .group: throw FlowbarAIError.invalidProvider
         }
@@ -693,7 +717,7 @@ final class FlowbarAIService: ObservableObject {
                 return
             }
             address = base.appendingPathComponent("models").absoluteString
-        case .group: return
+        case .group, .extra: return
         }
         do {
             guard let url = URL(string: address) else { return }

@@ -16,6 +16,10 @@ struct FlowerComposer: View {
     @FocusState private var focused: Bool
 
     private var isEmpty: Bool { draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSearch: Bool {
+        guard ai.activeProvider == .local, case .online = settings.boulderRoute else { return ai.activeProvider.canSearchWeb }
+        return BoulderChain.links().contains { $0.provider.canSearchWeb }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -37,8 +41,8 @@ struct FlowerComposer: View {
             TextField(voice.isListening ? "Listening…" : "Ask \(ai.activeProvider.displayName)",
                       text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
-                .lineLimit(1...6)
+                .font(.system(size: 14))
+                .lineLimit(1...8)
                 .focused($focused)
                 .onSubmit(submit)
                 .padding(.horizontal, 4)
@@ -47,7 +51,7 @@ struct FlowerComposer: View {
                 FlowerIconButton(symbol: "camera.viewfinder", help: "Mark up the screen and attach it (⌥⌘A)") {
                     FlowbarSideDockController.shared.run(.annotate)
                 }
-                if settings.service(behind: ai.activeProvider).canSearchWeb {
+                if canSearch {
                     FlowerIconButton(symbol: "globe",
                                      help: settings.webSearch ? "Web search is on" : "Search the web for answers",
                                      active: settings.webSearch) { settings.webSearch.toggle() }
@@ -86,8 +90,8 @@ struct FlowerComposer: View {
                     .foregroundStyle(FlowerStyle.warning)
             }
         }
-        .padding(10)
-        .background(FlowerStyle.fill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(13)
+        .background(Color(red: 0.13, green: 0.138, blue: 0.15), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(focused ? FlowerStyle.accent.opacity(0.6) : FlowerStyle.stroke, lineWidth: 1)
@@ -109,11 +113,19 @@ struct FlowerModelMenu: View {
     @ObservedObject private var ai = FlowbarAIService.shared
     @ObservedObject private var settings = FlowbarSettings.shared
 
-    private static let order: [FlowbarAIProvider] = [.gemini, .claude, .gpt, .grok, .groq, .local, .custom, .group]
+    @ObservedObject private var more = BoulderServices.shared
+
+    private static let order: [FlowbarAIProvider] = [.gemini, .claude, .gpt, .grok, .groq, .local, .extra, .custom, .group]
 
     var body: some View {
         Menu {
-            ForEach(Self.order) { provider in
+            ForEach(more.usable) { service in
+                Button(service.name) {
+                    more.chosenID = service.id
+                    ai.activeProvider = .extra
+                }
+            }
+            ForEach(Self.order.filter { $0 != .extra }) { provider in
                 Button {
                     ai.activeProvider = provider
                 } label: {
@@ -168,17 +180,17 @@ struct FlowerMessageRow: View {
             }
             if isUser {
                 Text(verbatim: message.text)
-                    .font(.system(size: 12.5))
+                    .font(.system(size: compact ? 12.5 : 14))
                     .textSelection(.enabled)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(FlowerStyle.accent.opacity(0.13),
+                    .background(Color.primary.opacity(0.10),
                                 in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding(.leading, 40)
             } else {
                 Text(LocalizedStringKey(message.text))
-                    .font(.system(size: 12.5))
-                    .lineSpacing(2)
+                    .font(.system(size: compact ? 12.5 : 14))
+                    .lineSpacing(compact ? 2 : 4)
                     .foregroundStyle(message.role == "system" ? Color.secondary : Color.primary)
                     .textSelection(.enabled)
             }
@@ -206,7 +218,7 @@ struct FlowerMessageRow: View {
                 case .claude: channel = "claude-lab"
                 case .gpt: channel = "gpt-lab"
                 case .gemini: channel = "gemini-lab"
-                case .grok, .groq, .local, .custom, .group: channel = "research-and-dev"
+                case .grok, .groq, .local, .custom, .extra, .group: channel = "research-and-dev"
                 }
                 FlowbarDCServerStore.shared.post(
                     channelId: channel, author: message.senderName,
@@ -299,7 +311,7 @@ struct FlowbarMiniChatView: View {
                 .flowerInterior(radius: 18)
         }
         .padding(FlowerStyle.gap)
-        .background(FlowerStyle.accent)
+        .background(FlowerStyle.side)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.25), lineWidth: 1))
     }
@@ -369,6 +381,8 @@ struct FlowerMessageList: View {
                     }
                 }
                 .padding(.vertical, 4)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
             }
             .onAppear { scroll(proxy) }
             .onChange(of: messages.count) { _, _ in scroll(proxy) }

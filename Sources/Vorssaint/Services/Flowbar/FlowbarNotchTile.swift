@@ -44,7 +44,7 @@ struct FlowbarNotchTile: Identifiable, Equatable {
 
     static let all: [FlowbarNotchTile] = {
         var tiles = [
-            FlowbarNotchTile(id: "chat", title: "Boulder AI", symbol: "snowflake", iconName: nil, target: .tab(.chat)),
+            FlowbarNotchTile(id: "chat", title: "Boulder AI", symbol: "mountain.2.fill", iconName: nil, target: .tab(.chat)),
             FlowbarNotchTile(id: "code", title: "Boulder Code", symbol: "chevron.left.forwardslash.chevron.right", iconName: nil, target: .tab(.code)),
             FlowbarNotchTile(id: "notes", title: "Notes", symbol: "note.text", iconName: nil, target: .tab(.notes)),
             FlowbarNotchTile(id: "teach", title: "Screen Tutor", symbol: "lightbulb", iconName: nil, target: .tab(.teach)),

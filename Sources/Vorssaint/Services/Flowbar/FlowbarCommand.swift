@@ -68,8 +68,6 @@ enum FlowbarCommand: Equatable {
     case mode(FlowbarMode)
     case explain(String)
     case light
-    case snow
-    case christmasLights
     case record
     case panic
     case tool(FlowbarTool)
@@ -77,7 +75,7 @@ enum FlowbarCommand: Equatable {
     case watch
     case unknown(String)
 
-    static let helpText = "/dim 40 · /bright 80 · /warm 20 · /panel 30 (or up, down) · /clear · /top · /left · /right · /hide · /annotate · /lock · /focus · /study · /night · /explain your question · /do a task · /watch · /light · /calc · /convert · /clock · /snow · /lights · /record · /panic"
+    static let helpText = "/dim 40 · /bright 80 · /warm 20 · /panel 30 (or up, down) · /clear · /window · /top · /left · /right · /hide · /annotate · /lock · /focus · /study · /night · /explain your question · /do a task · /watch · /light · /calc · /convert · /clock · /record · /panic"
 
     /// Nil when the text is an ordinary message rather than a command.
     static func parse(_ input: String) -> FlowbarCommand? {
@@ -108,8 +106,6 @@ enum FlowbarCommand: Equatable {
         case ("study", _): return .mode(.study)
         case ("night", _): return .mode(.night)
         case ("light", _): return .light
-        case ("snow", _): return .snow
-        case ("lights", _), ("christmas", _): return .christmasLights
         case ("record", _): return .record
         case ("panic", _): return .panic
         case ("calc", _), ("calculator", _): return .tool(.calculator)
@@ -123,6 +119,7 @@ enum FlowbarCommand: Equatable {
             let goal = text.dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces)
             return goal.isEmpty ? .help : .control(goal)
         case ("watch", _): return .watch
+        case ("window", _): return .move(.window)
         case ("top", _), ("notch", _): return .move(.top)
         case ("dim", let change?): return .dim(change)
         case ("warm", let change?): return .warm(change)

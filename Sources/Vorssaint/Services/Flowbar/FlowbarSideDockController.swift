@@ -108,7 +108,7 @@ enum FlowbarShortcut: UInt32, CaseIterable {
     }
 }
 
-/// Manages Boulder's panel, which drops out of the notch or slides out of the
+/// Manages Boulder's window. It can also hang from the notch or stand at the
 /// left or right edge of the screen.
 /// It stays open until a command closes it: ⌥⌘S, Esc, the close button or
 /// `/hide`. Hiding when the pointer leaves is opt-in.
@@ -120,7 +120,7 @@ final class FlowbarSideDockController: ObservableObject {
     @Published private(set) var isVisible = false
     @Published var selectedTab: FlowbarSideTab = .chat
     @Published var selectedTool: FlowbarTool = .calculator
-    @Published private(set) var activeEdge: FlowbarDockEdge = .top
+    @Published private(set) var activeEdge: FlowbarDockEdge = .window
     /// The black strip at the top of the panel while it hangs from the notch.
     @Published private(set) var notchHeight: CGFloat = 32
     private var revealCount = 0
@@ -175,7 +175,7 @@ final class FlowbarSideDockController: ObservableObject {
         }
         NotchService.shared.syncWithPreferences()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            BoulderBuddy.shared.notify("Want to call me with “Hey Boulder”?", "Click here to turn it on. The microphone then stays on, and your Mac does the listening.",
+            BoulderBuddy.shared.notify("Want to call me by name?", "Click here, then just say “Boulder”. The microphone then stays on, and your Mac does the listening.",
                                        banner: true) {
                 BoulderWake.shared.isOn = true
             }
@@ -209,10 +209,13 @@ final class FlowbarSideDockController: ObservableObject {
         ensurePanel()
         guard let panel = dockPanel else { return }
         let screen = screenForMouse()
-        let frame = panelFrame(on: screen)
         let wasVisible = isVisible
+        // Left where the user put it while it is open.
+        let frame = wasVisible && activeEdge == .window ? panel.frame : panelFrame(on: screen)
         isVisible = true
         panel.hasShadow = activeEdge != .top
+        // The window lets other windows go in front. The other places stay on top.
+        panel.level = activeEdge == .window ? .normal : FlowbarDimmingController.panelLevel
 
         if activeEdge == .top {
             let height = BoulderNotch.size(on: screen).height
@@ -227,8 +230,7 @@ final class FlowbarSideDockController: ObservableObject {
         } else {
             clearReveal()
             if !wasVisible {
-                let offset: CGFloat = activeEdge == .left ? -32 : 32
-                panel.setFrame(frame.offsetBy(dx: offset, dy: 0), display: true)
+                panel.setFrame(frame.offsetBy(dx: slide.width, dy: slide.height), display: true)
                 panel.alphaValue = 0
             }
             panel.orderFrontRegardless()
@@ -243,7 +245,6 @@ final class FlowbarSideDockController: ObservableObject {
         FlowbarMiniBot.shared.setHidden(false)
         BoulderIsland.shared.setHidden(false)
         BoulderWake.shared.setSuspended(false)
-        FlowerSnow.shared.setRunning(true)
         FlowbarAIService.shared.warmUp()
         FlowbarDCServerStore.shared.panelDidShow()
     }
@@ -260,26 +261,41 @@ final class FlowbarSideDockController: ObservableObject {
                 guard let self, !self.isVisible else { return }
                 panel.orderOut(nil)
                 self.clearReveal()
-                FlowerSnow.shared.setRunning(false)
             }
             return
         }
-        let offset: CGFloat = activeEdge == .left ? -32 : 32
+        if activeEdge == .window { UserDefaults.standard.set(NSStringFromRect(panel.frame), forKey: Self.frameKey) }
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.16
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            panel.animator().setFrame(panel.frame.offsetBy(dx: offset, dy: 0), display: true)
+            panel.animator().setFrame(panel.frame.offsetBy(dx: slide.width, dy: slide.height), display: true)
             panel.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             if self?.isVisible == false {
                 panel.orderOut(nil)
-                FlowerSnow.shared.setRunning(false)
             }
         })
     }
 
+    private static let frameKey = "boulder.windowFrame"
+
+    /// Where it comes from and goes to.
+    private var slide: CGSize {
+        switch activeEdge {
+        case .left: return CGSize(width: -32, height: 0)
+        case .right: return CGSize(width: 32, height: 0)
+        default: return CGSize(width: 0, height: 14)
+        }
+    }
+
     private func panelFrame(on screen: NSScreen) -> NSRect {
         let visible = screen.visibleFrame
+        if activeEdge == .window {
+            let saved = NSRectFromString(UserDefaults.standard.string(forKey: Self.frameKey) ?? "")
+            if saved.width >= 560, saved.height >= 420, visible.insetBy(dx: -2, dy: -2).contains(saved) { return saved }
+            let size = NSSize(width: min(1140, visible.width * 0.84), height: min(760, visible.height * 0.86))
+            return NSRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2, width: size.width, height: size.height)
+        }
         let width = CGFloat(min(max(FlowbarSettings.shared.panelWidth, 360), 560))
         if activeEdge == .top {
             // Wider, since it hangs in the middle, and up to the very edge.
@@ -370,6 +386,7 @@ final class FlowbarSideDockController: ObservableObject {
         dockPanel?.orderOut(nil)
         clearReveal()
         BoulderHands.shared.stop()
+        BoulderMotion.shared.stop()
         BoulderGuide.shared.cancel()
         BoulderBoard.shared.close()
         BoulderSpeech.shared.stop()
@@ -377,7 +394,6 @@ final class FlowbarSideDockController: ObservableObject {
         BoulderWake.shared.setSuspended(true)
         FlowbarMiniBot.shared.closePopup()
         FlowbarMiniBot.shared.setHidden(true)
-        FlowerSnow.shared.setRunning(false)
         BoulderBuddy.shared.closeAll()
         BoulderWatch.shared.stopAll()
         FlowbarVoice.shared.stop()
@@ -391,7 +407,7 @@ final class FlowbarSideDockController: ObservableObject {
         if dockPanel != nil { return }
         let panel = FlowbarDockPanel(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 740),
-            styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
+            styleMask: [.nonactivatingPanel, .borderless, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
@@ -405,10 +421,17 @@ final class FlowbarSideDockController: ObservableObject {
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.onDismiss = { [weak self] in self?.hide() }
-        // The inside is white in every appearance, so its controls are light ones.
-        panel.appearance = NSAppearance(named: .aqua)
-        panel.contentView = FlowerSnow.shared.wrap(NSHostingView(rootView: FlowbarSideDockView()),
-                                                   size: NSSize(width: 420, height: 740))
+        panel.minSize = NSSize(width: 380, height: 420)
+        panel.appearance = NSAppearance(named: .darkAqua)
+        // A plain view around the hosting one, for the mask that opens it out of the notch.
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 740))
+        let host = NSHostingView(rootView: FlowbarSideDockView())
+        // The window decides the size, not its content.
+        host.sizingOptions = []
+        host.frame = container.bounds
+        host.autoresizingMask = [.width, .height]
+        container.addSubview(host)
+        panel.contentView = container
         dockPanel = panel
     }
 
@@ -469,12 +492,6 @@ final class FlowbarSideDockController: ObservableObject {
         case .light:
             FlowbarScreenLight.shared.toggle()
             report(FlowbarScreenLight.shared.isOn ? "Screen light on" : "Screen light off")
-        case .snow:
-            settings.snowEnabled.toggle()
-            report(settings.snowEnabled ? "Scroll on the snow at the bottom to roll a ball" : "Snow off", seconds: 5)
-        case .christmasLights:
-            settings.lightsEnabled.toggle()
-            report(settings.lightsEnabled ? "Christmas lights on" : "Christmas lights off")
         case .tool(let tool):
             selectedTool = tool
             show(tab: .tools)
@@ -557,7 +574,7 @@ final class FlowbarSideDockController: ObservableObject {
                 // Hovering must not pull the keyboard away from the current app.
                 self?.show(edge: edge, takeFocus: false)
             }
-        } else if settings.autoHide, let panel = dockPanel {
+        } else if settings.autoHide, activeEdge != .window, let panel = dockPanel {
             if panel.frame.insetBy(dx: -36, dy: -24).contains(mouse) {
                 hideTimer?.invalidate()
                 hideTimer = nil

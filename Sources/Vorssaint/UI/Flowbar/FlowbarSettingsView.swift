@@ -13,6 +13,7 @@ struct FlowbarSettingsView: View {
     @ObservedObject private var knownPlaces = BoulderPlaces.shared
     @State private var placeName = ""
     @State private var placeAddress = ""
+    @ObservedObject private var services = BoulderServices.shared
     @ObservedObject private var wake = BoulderWake.shared
     @ObservedObject private var guide = BoulderGuide.shared
     @ObservedObject private var speech = BoulderSpeech.shared
@@ -43,6 +44,8 @@ struct FlowbarSettingsView: View {
                     }
                     caption("Keys are kept in your keychain and sent only to their own provider.")
                 }
+
+                section("Add more AIs") { moreServices }
 
                 section("Boulder AI") { flowerChatbot }
 
@@ -118,7 +121,7 @@ struct FlowbarSettingsView: View {
 
                 section("Places") { places }
 
-                section("Notch and panel") {
+                section("Window and notch") {
                     HStack {
                         label("Boulder opens at")
                         Spacer()
@@ -129,7 +132,7 @@ struct FlowbarSettingsView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
-                        .frame(width: 250)
+                        .frame(width: 330)
                     }
                     Toggle("Show Boulder in the notch", isOn: $island.isEnabled)
                     Toggle("Open when the pointer touches the side", isOn: $settings.edgeHoverEnabled)
@@ -143,12 +146,6 @@ struct FlowbarSettingsView: View {
                         }
                         .controlSize(.small)
                     }
-                }
-
-                section("Christmas") {
-                    Toggle("Snow", isOn: $settings.snowEnabled)
-                    Toggle("Christmas lights", isOn: $settings.lightsEnabled)
-                    caption("Scroll or drag on the snow at the bottom of Boulder to roll a ball. Drag one ball on top of another to make a snowman. Double-click melts one.")
                 }
 
                 section("Shortcuts") {
@@ -198,6 +195,19 @@ struct FlowbarSettingsView: View {
     }
 
     @ViewBuilder
+    private var moreServices: some View {
+        caption("The more you add, the less often Boulder has to wait. Each key is free to make unless it says so.")
+        ForEach(services.all) { BoulderServiceRow(service: $0) }
+        Menu("Add an AI") {
+            ForEach(BoulderServices.presets) { preset in
+                Button("\(preset.name): \(preset.price)") { services.add(preset) }
+            }
+        }
+        .fixedSize()
+        if let problem = services.problem { caption(problem) }
+    }
+
+    @ViewBuilder
     private var places: some View {
         caption("Teach Boulder where things are. Open a page and say “remember this page as home access center”, or add it here. Then “go to home access center” opens it at once.")
         ForEach(knownPlaces.all) { place in
@@ -226,8 +236,8 @@ struct FlowbarSettingsView: View {
 
     @ViewBuilder
     private var heyBoulder: some View {
-        Toggle("Listen for “Hey Boulder”", isOn: $wake.isOn)
-        caption(wake.problem ?? "Say “Hey Boulder, close this tab”. While it works or talks, just say “stop”. The microphone stays on, so your Mac shows its orange dot. Speech is recognized on your Mac.")
+        Toggle("Listen for “Boulder”", isOn: $wake.isOn)
+        caption(wake.problem ?? "Say “Boulder, close this tab”. For half a minute after that, leave the name out: “go to my other tab”. Say “stop” to end anything. The microphone stays on, so your Mac shows its orange dot. Speech is recognized on your Mac.")
         if wake.isOn {
             caption(wake.isListening ? "Listening now. Last heard: \(wake.lastWords.isEmpty ? "nothing yet" : wake.lastWords)" : "Resting for a moment.")
         }
@@ -239,7 +249,7 @@ struct FlowbarSettingsView: View {
                        selection: settings.localEngine) { settings.localEngine = $0 }
         caption("Answers now come from \(settings.boulderRoute.label).")
         if settings.localEngine == .online {
-            caption("Uses the first AI you connected above, free ones first. Takes no space on your Mac.")
+            caption("Asks your AIs in turn: Groq, Gemini, the ones you added, then Claude and GPT. When one is over its limit, the next one answers. Takes no space on your Mac.")
         } else if settings.localEngine == .trained {
             if local.isReady {
                 HStack(spacing: 6) {
@@ -367,5 +377,52 @@ struct FlowbarSettingsView: View {
                 }
             }
         }
+    }
+}
+
+/// One of the AIs the user added: its key, model and address.
+private struct BoulderServiceRow: View {
+    let service: BoulderServices.Service
+    @ObservedObject private var services = BoulderServices.shared
+    @State private var key = ""
+
+    private var preset: BoulderServices.Preset? { BoulderServices.presets.first { !$0.address.isEmpty && $0.address == service.address } }
+
+    private func field(_ path: WritableKeyPath<BoulderServices.Service, String>) -> Binding<String> {
+        Binding(get: { service[keyPath: path] }, set: { text in
+            var changed = service
+            changed[keyPath: path] = text
+            services.update(changed)
+        })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                TextField("Name", text: field(\.name)).textFieldStyle(.plain).font(.system(size: 12.5, weight: .semibold))
+                if let page = preset.flatMap({ URL(string: $0.keyPage) }) { Link("Get a key", destination: page).font(.system(size: 11)) }
+                FlowerIconButton(symbol: "trash", help: "Remove this AI") { services.remove(service) }
+            }
+            SecureField("API key", text: $key).flowerField().onChange(of: key) { _, text in services.setKey(text, for: service.id) }
+            if preset == nil { TextField("Address, such as https://example.com/v1", text: field(\.address)).flowerField() }
+            HStack(spacing: 6) {
+                TextField("Model", text: field(\.model)).flowerField()
+                if let names = services.models[service.id], !names.isEmpty {
+                    Menu("Models") {
+                        ForEach(names, id: \.self) { name in Button(name) { field(\.model).wrappedValue = name } }
+                    }
+                    .fixedSize()
+                } else {
+                    Button("Load models") { Task { await services.loadModels(for: service) } }.controlSize(.small)
+                }
+            }
+            Toggle("Can look at pictures", isOn: Binding(get: { service.canSee }, set: { on in
+                var changed = service
+                changed.canSee = on
+                services.update(changed)
+            }))
+        }
+        .flowerCard()
+        .onAppear { key = services.key(for: service.id) }
     }
 }

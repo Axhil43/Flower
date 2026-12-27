@@ -269,7 +269,7 @@ extension NotchQuickAction {
         case .explore: return "square.grid.2x2"
         case .settings: return "gearshape"
         case .pin: return "pin"
-        case .boulder: return "snowflake"
+        case .boulder: return "mountain.2.fill"
         case .module(let module): return module.symbol
         case .control(let item): return item.symbol
         }

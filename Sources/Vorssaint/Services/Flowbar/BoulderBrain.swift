@@ -30,12 +30,10 @@ enum BoulderRoute: Equatable {
 extension FlowbarSettings {
     /// Falls back by itself, so Boulder AI answers as soon as any AI is there.
     var boulderRoute: BoulderRoute {
-        if localEnabled, localEngine == .ollama { return .ollama }
         if localEnabled, localEngine == .trained, FlowerLocalAI.shared.isReady { return .trained }
-        // The ones with a free plan come first.
-        if let provider = [FlowbarAIProvider.gemini, .groq, .claude, .gpt, .grok, .custom].first(where: { hasKey(for: $0) }) {
-            return .online(provider)
-        }
+        // Online ones are far quicker than Ollama on most Macs.
+        if let first = BoulderChain.links().first { return .online(first.provider) }
+        if localEnabled, localEngine == .ollama { return .ollama }
         return BoulderAppleModel.isAvailable ? .apple : .missing
     }
 

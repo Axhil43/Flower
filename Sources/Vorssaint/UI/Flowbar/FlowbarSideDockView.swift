@@ -3,156 +3,127 @@
 
 import SwiftUI
 
+/// Boulder's window: a sidebar on the left, the chosen page beside it.
 struct FlowbarSideDockView: View {
     @ObservedObject private var dock = FlowbarSideDockController.shared
     @ObservedObject private var settings = FlowbarSettings.shared
     @ObservedObject private var brightness = BrightnessService.shared
     @ObservedObject private var recorder = ScreenRecorderService.shared
     @ObservedObject private var wake = BoulderWake.shared
-    @State private var showingMoreDisplay = false
+    @ObservedObject private var motion = BoulderMotion.shared
+    @AppStorage("boulder.sidebar") private var showsSidebar = true
+    @State private var showsDrawer = false
+    @State private var showsDisplay = false
+    @State private var isWide = true
 
     private var isTop: Bool { dock.activeEdge == .top }
     private var strip: CGFloat { isTop ? dock.notchHeight : 0 }
 
     /// Hanging from the notch, only the lower corners are round.
     private var outline: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(topLeadingRadius: isTop ? 0 : 18, bottomLeadingRadius: isTop ? 26 : 18,
-                               bottomTrailingRadius: isTop ? 26 : 18, topTrailingRadius: isTop ? 0 : 18, style: .continuous)
+        UnevenRoundedRectangle(topLeadingRadius: isTop ? 0 : 16, bottomLeadingRadius: isTop ? 26 : 16,
+                               bottomTrailingRadius: isTop ? 26 : 16, topTrailingRadius: isTop ? 0 : 16, style: .continuous)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             Color.black.frame(height: strip)
-            header
-                .onFlowerFrame()
-                .background(LinearGradient(colors: [.black.opacity(isTop ? 1 : 0), .black.opacity(0)], startPoint: .top, endPoint: .bottom))
-            tabBar.onFlowerFrame()
-
-            Group {
-                switch dock.selectedTab {
-                case .map: FlowbarMapWheelView()
-                case .chat: FlowbarAIChatView()
-                case .code: BoulderCodeView()
-                case .notes: BoulderNotesView()
-                case .teach: FlowbarTeachView()
-                case .server: FlowbarDCServerView()
-                case .tutors: FlowbarTutorsView()
-                case .tools: FlowbarToolsView()
-                case .apps: FlowbarQuickAppsView()
-                case .keys: FlowbarSettingsView()
+            HStack(spacing: 0) {
+                if isWide, showsSidebar { BoulderSidebar { setSidebar(false) } }
+                VStack(spacing: 0) {
+                    bar
+                    page
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.top, 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .bottom) { feedback }
-            // Room for the snow on the ground, so it covers nothing.
-            .padding(.bottom, settings.snowEnabled ? FlowerSnow.groundHeight : 0)
-            .flowerInterior()
-            .background(GeometryReader { area in
-                Color.clear
-                    .onAppear { FlowerSnow.shared.place(in: area.frame(in: .global)) }
-                    .onChange(of: area.frame(in: .global)) { _, frame in FlowerSnow.shared.place(in: frame) }
-            })
-            .padding(.horizontal, FlowerStyle.gap)
-
-            displayControls.onFlowerFrame()
+            .overlay(alignment: .leading) { if !isWide, showsDrawer { drawer } }
         }
-        .background(FlowerStyle.accent)
-        .overlay(alignment: .top) { if settings.lightsEnabled { FlowerGarland().padding(.top, strip) } }
+        .background(GeometryReader { area in
+            Color.clear
+                .onAppear { isWide = area.size.width > 700 }
+                .onChange(of: area.size.width) { _, width in isWide = width > 700 }
+        })
+        .background(FlowerStyle.page)
+        .tint(FlowerStyle.accent)
+        .environment(\.colorScheme, .dark)
         .overlay(Color.black.opacity(settings.panelDimming * 0.6).allowsHitTesting(false))
         .clipShape(outline)
-        .overlay(outline.stroke(Color.white.opacity(isTop ? 0.12 : 0.25), lineWidth: 1).allowsHitTesting(false))
+        .overlay(outline.stroke(Color.white.opacity(0.12), lineWidth: 1).allowsHitTesting(false))
     }
 
-    private var header: some View {
-        HStack(spacing: 4) {
-            if isTop, NotchSupport.isEnabled() {
-                FlowerIconButton(symbol: "chevron.left", help: "Back to sound, apps, timer and the rest of the notch") {
+    private func setSidebar(_ on: Bool) {
+        withAnimation(.easeOut(duration: 0.18)) {
+            if isWide { showsSidebar = on } else { showsDrawer = on }
+        }
+    }
+
+    private var drawer: some View {
+        ZStack(alignment: .leading) {
+            Color.black.opacity(0.4).contentShape(Rectangle()).onTapGesture { setSidebar(false) }
+            BoulderSidebar { setSidebar(false) }.transition(.move(edge: .leading))
+        }
+        .onChange(of: dock.selectedTab) { _, _ in setSidebar(false) }
+    }
+
+    private var bar: some View {
+        HStack(spacing: 2) {
+            if !(isWide && showsSidebar) { FlowerIconButton(symbol: "sidebar.left", help: "Show the sidebar") { setSidebar(true) } }
+            if NotchSupport.isEnabled() {
+                FlowerIconButton(symbol: "chevron.left", help: "Sound, apps, timer and the rest of the notch") {
                     dock.hide()
                     NotchService.shared.open()
                 }
             }
-            FlowerBotFace(size: 34)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Boulder")
-                    .font(.system(size: 15, weight: .semibold))
-                Text(settings.configuredModelCount == 1 ? "1 AI connected" : "\(settings.configuredModelCount) AIs connected")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+            if dock.selectedTab != .chat { Text(dock.selectedTab.label).font(.system(size: 13, weight: .semibold)).padding(.leading, 6) }
             Spacer()
             Group { tools }
-            FlowerIconButton(symbol: "xmark", help: "Close (Esc or ⌥⌘S)") {
-                dock.hide()
-            }
+            FlowerIconButton(symbol: "xmark", help: "Close (Esc or ⌥⌘S)") { dock.hide() }
         }
-        .padding(.horizontal, FlowerStyle.pad)
-        .padding(.top, settings.lightsEnabled ? 20 : 12)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 10)
+        .frame(height: 44)
+        .background(BoulderDragArea())
     }
 
     @ViewBuilder
     private var tools: some View {
-        FlowerIconButton(symbol: wake.isOn ? "ear.fill" : "ear", help: wake.isOn ? "“Hey Boulder” is on" : "Listen for “Hey Boulder”",
-                         active: wake.isOn) {
+        FlowerIconButton(symbol: wake.isOn ? "ear.fill" : "ear", help: wake.isOn ? "Listening for “Boulder”" : "Listen for “Boulder”", active: wake.isOn) {
             wake.isOn.toggle()
         }
-        FlowerIconButton(symbol: "snowflake", help: settings.snowEnabled ? "Stop the snow" : "Let it snow",
-                         active: settings.snowEnabled) {
-            dock.run(.snow)
+        FlowerIconButton(symbol: motion.isOn ? "hand.raised.fill" : "hand.raised", help: "Control your Mac with hand signs", active: motion.isOn) {
+            dock.selectedTab = .motion
         }
-        FlowerIconButton(symbol: "pencil.and.outline", help: "Annotate the screen (⌥⌘A)") {
-            dock.run(.annotate)
-        }
-        FlowerIconButton(symbol: "eye", help: "Watch the window in front and tell me when it's done (⌃⌥W)") {
-            dock.run(.watch)
-        }
+        FlowerIconButton(symbol: "pencil.and.outline", help: "Annotate the screen (⌥⌘A)") { dock.run(.annotate) }
+        FlowerIconButton(symbol: "eye", help: "Watch the window in front and tell me when it's done (⌃⌥W)") { dock.run(.watch) }
         FlowerIconButton(symbol: recorder.isRecording ? "stop.circle.fill" : "record.circle",
-                         help: recorder.isRecording ? "Stop recording" : "Record the screen",
-                         active: recorder.isRecording) {
+                         help: recorder.isRecording ? "Stop recording" : "Record the screen", active: recorder.isRecording) {
             dock.run(.record)
         }
-        FlowerIconButton(
-            symbol: isTop ? "sidebar.right" : "rectangle.topthird.inset.filled",
-            help: isTop ? "Move to the side" : "Move to the notch"
-        ) {
-            dock.run(.move(isTop ? .right : .top))
-        }
-        FlowerIconButton(symbol: "gearshape", help: "Settings", active: dock.selectedTab == .keys) {
-            dock.selectedTab = .keys
-        }
+        FlowerIconButton(symbol: "moon", help: "Dim, focus, study and night", active: showsDisplay) { showsDisplay.toggle() }
+            .popover(isPresented: $showsDisplay, arrowEdge: .bottom) {
+                displayControls.frame(width: 320).environment(\.colorScheme, .dark).background(FlowerStyle.side)
+            }
     }
 
-    private var tabBar: some View {
-        HStack(spacing: 1) {
-            ForEach(FlowbarSideTab.allCases.filter { $0 != .keys }) { tab in
-                let selected = dock.selectedTab == tab
-                Button {
-                    if !selected { FlowerHaptics.tap() }
-                    dock.selectedTab = tab
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.symbol)
-                            .font(.system(size: 13, weight: .medium))
-                            .frame(height: 16)
-                        Text(tab.label)
-                            .font(.system(size: 9.5, weight: selected ? .semibold : .regular))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                    .foregroundStyle(Color.white.opacity(selected ? 1 : 0.75))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(selected ? Color.white.opacity(0.22) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+    private var page: some View {
+        Group {
+            switch dock.selectedTab {
+            case .chat: FlowbarAIChatView()
+            case .map: FlowbarMapWheelView()
+            case .code: BoulderCodeView().frame(maxWidth: 900)
+            case .projects: BoulderProjectsView().frame(maxWidth: 820)
+            case .notes: BoulderLibraryView().frame(maxWidth: 820)
+            case .plugins: BoulderPluginsView().frame(maxWidth: 720)
+            case .teach: FlowbarTeachView().frame(maxWidth: 820)
+            case .server: FlowbarDCServerView()
+            case .tutors: FlowbarTutorsView().frame(maxWidth: 820)
+            case .tools: FlowbarToolsView().frame(maxWidth: 720)
+            case .apps: FlowbarQuickAppsView().frame(maxWidth: 900)
+            case .motion: BoulderMotionView().frame(maxWidth: 760)
+            case .keys: FlowbarSettingsView().frame(maxWidth: 720)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 9)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) { feedback }
     }
 
     @ViewBuilder
@@ -189,11 +160,8 @@ struct FlowbarSideDockView: View {
                        range: 0...1)
             }
 
-            if showingMoreDisplay {
-                slider("Warmth", symbol: "flame", value: $settings.warmTint,
-                       range: 0...FlowbarDimmingController.maximumWarmth)
-                slider("Panel", symbol: "sidebar.right", value: $settings.panelDimming, range: 0...0.85)
-            }
+            slider("Warmth", symbol: "flame", value: $settings.warmTint, range: 0...FlowbarDimmingController.maximumWarmth)
+            slider("Panel", symbol: "macwindow", value: $settings.panelDimming, range: 0...0.85)
 
             HStack(spacing: 6) {
                 FlowerSegments(
@@ -205,14 +173,10 @@ struct FlowbarSideDockView: View {
                 ) { index in
                     dock.run(.mode(FlowbarMode.allCases[index]))
                 }
-                FlowerIconButton(symbol: "slider.horizontal.3", help: "Warmth and panel dim",
-                                 active: showingMoreDisplay) {
-                    showingMoreDisplay.toggle()
-                }
             }
         }
         .padding(.horizontal, FlowerStyle.pad)
-        .padding(.vertical, 10)
+        .padding(.vertical, 14)
     }
 
     private static let presets = FlowbarMode.allCases.map { (name: $0.label, dim: $0.dim, warm: $0.warm) }

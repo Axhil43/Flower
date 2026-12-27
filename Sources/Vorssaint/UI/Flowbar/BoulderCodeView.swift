@@ -13,7 +13,7 @@ struct BoulderCodeView: View {
 
     private static let ideas = ["Make a simple website about me", "Explain this project", "Find and fix a bug", "Write a BOULDER.md with notes about this project"]
     /// Good at code first. The group cannot take turns with tools.
-    private static let providers: [FlowbarAIProvider] = [.local, .claude, .gpt, .gemini, .grok, .groq, .custom]
+    private static let providers: [FlowbarAIProvider] = [.local, .claude, .gpt, .gemini, .grok, .groq, .extra, .custom]
 
     var body: some View {
         VStack(spacing: 8) {

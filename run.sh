@@ -33,4 +33,4 @@ fi
 
 open -a /Applications/Boulder.app || stop "Built, but it did not open. Open Boulder from Applications."
 echo
-echo "✓ Boulder is open. Click the notch: Boulder AI is the little face beside it."
+echo "✓ Boulder is open. Click the notch: Boulder AI is the little face beside it. Or press Control + Option + S."

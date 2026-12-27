@@ -8,7 +8,7 @@ struct FlowbarAIChatView: View {
     @ObservedObject private var ai = FlowbarAIService.shared
     @ObservedObject private var settings = FlowbarSettings.shared
     @ObservedObject private var dock = FlowbarSideDockController.shared
-    @State private var showingChats = false
+    @ObservedObject private var projects = BoulderProjects.shared
     @State private var draft = ""
     @State private var newKey = ""
     /// The answer being corrected, if any.
@@ -42,45 +42,43 @@ struct FlowbarAIChatView: View {
                 home
             } else {
                 FlowerMessageList(messages: messages, teach: beginTeaching)
+                if lesson != nil { lessonEditor.frame(maxWidth: 760) }
+                composer.padding(.bottom, 14)
             }
-            if lesson != nil { lessonEditor }
-            FlowerComposer(draft: $draft) { ai.submit(&draft) }
         }
         .padding(.horizontal, FlowerStyle.pad)
-        .padding(.bottom, 10)
-        .overlay(alignment: .leading) {
-            if showingChats {
-                ZStack(alignment: .leading) {
-                    Color.black.opacity(0.18)
-                        .contentShape(Rectangle())
-                        .onTapGesture { showChats(false) }
-                    BoulderSideChats { showChats(false) }
-                        .transition(.move(edge: .leading))
-                }
-                .padding(.top, -10)
-            }
-        }
+        .background { if messages.isEmpty { glow } }
     }
 
-    private func showChats(_ show: Bool) {
-        withAnimation(.easeOut(duration: 0.18)) { showingChats = show }
+    private var composer: some View {
+        FlowerComposer(draft: $draft) { ai.submit(&draft) }.frame(maxWidth: 760)
+    }
+
+    /// A soft light behind the start page.
+    private var glow: some View {
+        GeometryReader { area in
+            RadialGradient(colors: [Color(red: 0.06, green: 0.32, blue: 0.40).opacity(0.55), Color(red: 0.05, green: 0.12, blue: 0.24).opacity(0.35), .clear],
+                           center: UnitPoint(x: 0.5, y: 0.72), startRadius: 0, endRadius: max(area.size.width, area.size.height) * 0.55)
+        }
+        .allowsHitTesting(false)
     }
 
     private var toolbar: some View {
         HStack(spacing: 6) {
-            FlowerIconButton(symbol: "sidebar.left", help: "Agents and side chats") { showChats(true) }
             Menu {
                 ForEach(settings.allTutors) { tutor in
                     Button(tutor.name) { ai.begin(with: tutor) }
                 }
             } label: {
                 Text(ai.activeTutor.name)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
             .help("Choose an agent")
-
+            if let project = projects.current {
+                Label(project.name, systemImage: "folder").font(.system(size: 11.5)).foregroundStyle(.secondary)
+            }
             if ai.activeProvider == .group {
                 Toggle("Summarize together", isOn: $settings.groupDebateSynthesis)
                     .toggleStyle(.checkbox)
@@ -94,45 +92,39 @@ struct FlowbarAIChatView: View {
     }
 
     private var home: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                FlowerBotFace(size: 92, mood: ai.isBusy ? .thinking : .idle)
-                    .padding(.top, 22)
-                VStack(spacing: 4) {
-                    Text(greeting)
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(LinearGradient(
-                            colors: [FlowerStyle.accent, Color(red: 0.20, green: 0.52, blue: 0.85)],
-                            startPoint: .leading, endPoint: .trailing
-                        ))
-                    Text("I'm Boulder. What should we work on?")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
-                }
-
-                if !settings.hasKey(for: ai.activeProvider) { setUp }
-
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach(Self.starters) { starter in
-                        Button { begin(starter) } label: {
-                            HStack(spacing: 9) {
-                                Image(systemName: starter.symbol)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(FlowerStyle.accent)
-                                    .frame(width: 18)
-                                Text(starter.title)
-                                    .font(.system(size: 12, weight: .medium))
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.vertical, 4)
-                            .flowerCard()
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+        GeometryReader { area in
+            ScrollView {
+                VStack(spacing: 20) {
+                    FlowerBotFace(size: 104, mood: ai.isBusy ? .thinking : .idle)
+                    VStack(spacing: 6) {
+                        Text("Hey, \(BoulderName.first)")
+                            .font(.system(size: 34, weight: .medium))
+                        Text("I'm Boulder. What should we work on?")
+                            .font(.system(size: 14.5))
+                            .foregroundStyle(.secondary)
                     }
+                    if !settings.hasKey(for: ai.activeProvider) { setUp.frame(maxWidth: 560) }
+                    composer
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 8)], spacing: 8) {
+                        ForEach(Self.starters) { starter in
+                            Button { begin(starter) } label: {
+                                Label(starter.title, systemImage: starter.symbol)
+                                    .font(.system(size: 12.5))
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(FlowerStyle.fill, in: Capsule())
+                                    .overlay(Capsule().stroke(FlowerStyle.stroke, lineWidth: 1))
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .frame(maxWidth: 620)
                 }
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, minHeight: area.size.height)
             }
-            .frame(maxWidth: .infinity)
         }
     }
 
@@ -180,11 +172,6 @@ struct FlowbarAIChatView: View {
         ai.activeProvider = .local
         newKey = ""
         FlowerHaptics.step()
-    }
-
-    private var greeting: String {
-        let first = NSFullUserName().split(separator: " ").first.map(String.init) ?? ""
-        return first.isEmpty ? "Hello" : "Hello, \(first)"
     }
 
     private func begin(_ starter: Starter) {

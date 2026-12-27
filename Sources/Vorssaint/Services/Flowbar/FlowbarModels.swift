@@ -5,6 +5,7 @@ import AppKit
 import SwiftUI
 
 enum FlowbarDockEdge: String, CaseIterable, Identifiable, Codable {
+    case window
     case top
     case left
     case right
@@ -14,6 +15,7 @@ enum FlowbarDockEdge: String, CaseIterable, Identifiable, Codable {
 
     var label: String {
         switch self {
+        case .window: return "Window"
         case .top: return "Notch"
         case .left: return "Left"
         case .right: return "Right"
@@ -23,6 +25,7 @@ enum FlowbarDockEdge: String, CaseIterable, Identifiable, Codable {
 
     var symbol: String {
         switch self {
+        case .window: return "macwindow"
         case .top: return "rectangle.topthird.inset.filled"
         case .left: return "sidebar.left"
         case .right: return "sidebar.right"
@@ -40,6 +43,8 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
     case groq
     case local
     case custom
+    /// The further services in `BoulderServices`.
+    case extra
 
     /// Models that belong to the user, and so may be taught by them.
     var isOwn: Bool { self == .local || self == .custom }
@@ -59,6 +64,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .groq: return "Groq"
         case .local: return "Boulder AI"
         case .custom: return "My AI"
+        case .extra: return BoulderServices.shared.usable.first?.name ?? "More AIs"
         }
     }
 
@@ -72,6 +78,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .groq: return "Groq"
         case .local: return "Boulder AI"
         case .custom: return "My AI"
+        case .extra: return BoulderServices.shared.usable.first?.name ?? "More AIs"
         }
     }
 
@@ -85,6 +92,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .groq: return "Very fast open models, with a free plan"
         case .local: return "Your own assistant. No download needed."
         case .custom: return "Your own model or any OpenAI-compatible service"
+        case .extra: return "Any further AI you add"
         }
     }
 
@@ -94,7 +102,7 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return "FlowbarClaude"
         case .gpt: return "FlowbarChatGPT"
         case .gemini: return "FlowbarGemini"
-        case .grok, .groq, .local, .custom: return nil
+        case .grok, .groq, .local, .custom, .extra: return nil
         }
     }
 
@@ -106,8 +114,9 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .gemini: return "atom"
         case .grok: return "scribble.variable"
         case .groq: return "bolt.fill"
-        case .local: return "snowflake"
+        case .local: return "mountain.2.fill"
         case .custom: return "cpu"
+        case .extra: return "square.stack.3d.up.fill"
         }
     }
 
@@ -117,9 +126,10 @@ enum FlowbarAIProvider: String, CaseIterable, Identifiable, Codable {
         case .claude: return Color(red: 0.88, green: 0.49, blue: 0.30)
         case .gpt: return Color(red: 0.16, green: 0.72, blue: 0.56)
         case .gemini: return Color(red: 0.35, green: 0.56, blue: 1.0)
-        case .grok: return Color(red: 0.25, green: 0.27, blue: 0.32)
+        case .grok: return Color(red: 0.72, green: 0.75, blue: 0.80)
         case .groq: return Color(red: 0.96, green: 0.36, blue: 0.22)
-        case .local: return Color(red: 0.02, green: 0.47, blue: 0.46)
+        case .local: return Color(red: 0.13, green: 0.62, blue: 0.60)
+        case .extra: return Color(red: 0.90, green: 0.72, blue: 0.32)
         case .custom: return Color(red: 0.62, green: 0.50, blue: 0.95)
         }
     }
@@ -135,6 +145,9 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
     case tools
     case apps
     case map
+    case projects
+    case plugins
+    case motion
     case keys
 
     var id: String { rawValue }
@@ -147,7 +160,10 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
         case .server: return "Messages"
         case .tutors: return "Agents"
         case .code: return "Code"
-        case .notes: return "Notes"
+        case .notes: return "Library"
+        case .projects: return "Projects"
+        case .plugins: return "Plugins"
+        case .motion: return "Hand control"
         case .tools: return "Tools"
         case .apps: return "Apps"
         case .keys: return "Settings"
@@ -156,16 +172,19 @@ enum FlowbarSideTab: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .map: return "hexagon.fill"
-        case .chat: return "bubble.left.and.bubble.right.fill"
-        case .teach: return "lightbulb.fill"
-        case .server: return "message.fill"
-        case .tutors: return "person.2.fill"
+        case .map: return "hexagon"
+        case .chat: return "bubble.left"
+        case .teach: return "lightbulb"
+        case .server: return "message"
+        case .tutors: return "person.2"
         case .code: return "chevron.left.forwardslash.chevron.right"
-        case .notes: return "note.text"
-        case .tools: return "wrench.and.screwdriver.fill"
-        case .apps: return "square.grid.2x2.fill"
-        case .keys: return "gearshape.fill"
+        case .notes: return "books.vertical"
+        case .projects: return "folder"
+        case .plugins: return "powerplug"
+        case .motion: return "hand.raised"
+        case .tools: return "wrench.and.screwdriver"
+        case .apps: return "square.grid.2x2"
+        case .keys: return "gearshape"
         }
     }
 }
@@ -459,7 +478,7 @@ final class FlowbarSettings: ObservableObject {
 
     private let d = UserDefaults.standard
     private enum Key {
-        static let edge = "boulder.dockEdge"
+        static let edge = "boulder.place"
         static let edgeHoverEnabled = "flowbar2.edgeHoverEnabled"
         static let hotkeyEnabled = "flowbar2.hotkeyEnabled"
         static let autoHide = "flowbar2.autoHide"
@@ -492,8 +511,6 @@ final class FlowbarSettings: ObservableObject {
         static let webSearch = "flowbar2.webSearch"
         static let haptics = "flowbar2.haptics"
         static let worldClocks = "flowbar2.worldClocks"
-        static let snow = "flower.snow"
-        static let lights = "flower.lights"
     }
 
     @Published var dockEdge: FlowbarDockEdge {
@@ -601,18 +618,6 @@ final class FlowbarSettings: ObservableObject {
     @Published var hapticsEnabled: Bool {
         didSet { d.set(hapticsEnabled, forKey: Key.haptics) }
     }
-    /// Falling snow, and snow on the ground to roll into balls.
-    @Published var snowEnabled: Bool {
-        didSet {
-            d.set(snowEnabled, forKey: Key.snow)
-            FlowerSnow.shared.sync()
-        }
-    }
-    @Published var lightsEnabled: Bool {
-        didSet {
-            d.set(lightsEnabled, forKey: Key.lights)
-        }
-    }
     @Published var worldClocks: [String] {
         didSet { d.set(worldClocks, forKey: Key.worldClocks) }
     }
@@ -638,12 +643,14 @@ final class FlowbarSettings: ObservableObject {
         case .custom:
             return FlowbarServerClient.url(from: customURL) != nil
                 && !customModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .extra: return !BoulderServices.shared.usable.isEmpty
         case .group: return FlowbarAIProvider.models.contains { hasKey(for: $0) }
         }
     }
 
     var configuredModelCount: Int {
-        FlowbarAIProvider.models.filter { hasKey(for: $0) && service(behind: $0) == $0 }.count
+        let single = FlowbarAIProvider.models.filter { $0 != .extra && hasKey(for: $0) && service(behind: $0) == $0 }.count
+        return single + BoulderServices.shared.usable.count
     }
 
     private init() {
@@ -661,15 +668,11 @@ final class FlowbarSettings: ObservableObject {
         self.fastAnswers = d.object(forKey: Key.fastAnswers) == nil ? true : d.bool(forKey: Key.fastAnswers)
         self.webSearch = d.bool(forKey: Key.webSearch)
         self.hapticsEnabled = d.object(forKey: Key.haptics) == nil ? true : d.bool(forKey: Key.haptics)
-        // On by itself in December, until the user decides.
-        let isDecember = Calendar.current.component(.month, from: Date()) == 12
-        self.snowEnabled = d.object(forKey: Key.snow) == nil ? isDecember : d.bool(forKey: Key.snow)
-        self.lightsEnabled = d.object(forKey: Key.lights) == nil ? isDecember : d.bool(forKey: Key.lights)
         self.worldClocks = d.stringArray(forKey: Key.worldClocks) ?? ["America/New_York", "Europe/London", "Asia/Tokyo"]
         self.localEnabled = d.bool(forKey: Key.localEnabled)
         self.localModel = d.string(forKey: Key.localModel) ?? "gemma3"
         self.miniBotEnabled = d.object(forKey: Key.miniBot) == nil ? true : d.bool(forKey: Key.miniBot)
-        self.dockEdge = FlowbarDockEdge(rawValue: d.string(forKey: Key.edge) ?? "") ?? .top
+        self.dockEdge = FlowbarDockEdge(rawValue: d.string(forKey: Key.edge) ?? "") ?? .window
         self.edgeHoverEnabled = d.object(forKey: Key.edgeHoverEnabled) == nil ? true : d.bool(forKey: Key.edgeHoverEnabled)
         self.hotkeyEnabled = d.object(forKey: Key.hotkeyEnabled) == nil ? true : d.bool(forKey: Key.hotkeyEnabled)
         self.autoHide = d.bool(forKey: Key.autoHide)

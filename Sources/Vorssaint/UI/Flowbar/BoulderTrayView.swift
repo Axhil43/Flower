@@ -95,9 +95,9 @@ struct BoulderTrayView: View {
             .font(.system(size: 12))
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(FlowerStyle.side, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(FlowerStyle.accent.opacity(0.6), lineWidth: 1.5))
-            .environment(\.colorScheme, .light)
+            .environment(\.colorScheme, .dark)
     }
 
     // MARK: - Notice

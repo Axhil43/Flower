@@ -8,16 +8,16 @@
 
 Click the notch for sound, each app's volume, music, timer, calendar, files, screenshots and more. **Boulder AI** is the little face beside it, and the first tile in the sections grid. It opens Boulder's panel; the arrow at its top left goes back.
 
-The notch widens while Boulder listens, talks or works, and knocks when something is done. Click a notice to go to it. A button in the panel moves it to the side and back; so do `/top`, `/left` and `/right`.
+The notch widens while Boulder listens, talks or works, and knocks when something is done. Click a notice to go to it. A button in the panel moves it to the side and back; so do `/window`, `/top`, `/left` and `/right`.
 
-## Hey Boulder
+## Calling Boulder
 
-Off until you turn it on, with the ear button in the panel or in Settings, Talk and draw. Then say "Hey Boulder, close this tab", in one go or after the pop sound.
+Off until you turn it on, with the ear button in the panel or in Settings, Talk and draw. Then say "Boulder, close this tab", in one go or after the pop sound. For 30 seconds after a request the name can be left out.
 
 - The microphone stays on while it is switched on. Speech is recognized on your Mac; a request is handled only after the name.
-- While it works or talks, a plain "stop", "never mind" or "that's enough" ends everything. A new request replaces the job. If its own sentence contains the word, say it again a moment later.
+- While it works or talks, a plain "stop", "never mind" or "that's enough" ends everything. A new request is done after it. If its own sentence contains the word, say it again a moment later.
 - Not reacting? Settings, Talk and draw shows whether it listens and the last words it heard.
-- "Hey Boulder, voice mode" starts a conversation without the name; the button in the message box does too. "Stop" or "thank you" ends it.
+- "Boulder, voice mode" starts a conversation without the name; the button in the message box does too. "Stop" or "thank you" ends it.
 - It rests while the screen is locked and after the panic key.
 - Opening and closing tabs, and opening the apps and sites in the Apps tab, work without an AI. Everything else needs one that can see.
 - Loud music makes it hard to hear you. Holding Control always works.
@@ -63,7 +63,7 @@ Say it while holding the key, type `/do go to my home access center`, or ask in 
 | ⌃⌥⌘L | Lock the chat server |
 
 Typed commands work in any message field: `/dim 40`, `/bright 80`, `/warm 20`,
-`/panel 30`, `/clear`, `/do`, `/watch`, `/top`, `/left`, `/right`, `/hide`, `/annotate`, `/lock`, `/snow`, `/lights`, `/help`.
+`/panel 30`, `/clear`, `/do`, `/watch`, `/top`, `/left`, `/right`, `/hide`, `/annotate`, `/lock`, `/help`.
 
 Brightness needs Display brightness switched on in Settings.
 
@@ -136,9 +136,19 @@ Choose a project folder, then say what to build or fix. It reads, searches, writ
 - Everyone needs this version. Give friends a new copy with **Copy Boulder for a friend**.
 - The encryption uses Apple's CryptoKit (Curve25519, HKDF, AES-GCM), but this design has not been checked by an outside expert.
 
-## Snow and lights
+## The window
 
-Snow falls inside the panel and lies along the bottom of the white area. Scroll or drag on it to roll a ball; the further it rolls, the bigger it gets. Drag one ball on top of another to make a snowman, and drag the lower one to move the whole snowman. Double-click melts a ball. The snowflake button, `/snow` and `/lights` switch it on and off. It is on by itself in December.
+Boulder opens as a dark window with a sidebar: new chat, search, projects, library, agents, Boulder Code, plugins, and more. Drag it by its top, resize it at the edges. Settings, Window and notch has the older places: the notch or a side of the screen.
+
+A **project** keeps chats together and adds its instructions to every answer in them. Right-click a chat to move it.
+
+## Hand control
+
+The hand button in the top bar, or "Boulder, turn on hand control". Point to move the pointer, pinch to click, two fingers to scroll, hold a fist to stop. Swiping an open hand, thumb up and three fingers run requests you write yourself. The camera is off until you turn it on; pictures are looked at on this Mac and not kept.
+
+## More AIs
+
+Settings, Add more AIs takes any number of OpenAI-compatible services. Boulder AI asks them in turn (Groq, Gemini, the added ones, then Claude, GPT and Grok) and moves on when one is over its limit. With a Groq key, clicking around is faster: Boulder first reads the names on the page and takes a picture only when it has to.
 
 ## Screen tutor, mini bot and modes
 

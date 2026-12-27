@@ -49,7 +49,7 @@ enum BoulderStop {
     }
 }
 
-/// Listens for "Hey Boulder" while it is switched on, then takes the sentence
+/// Listens for "Boulder" while it is switched on, then takes the sentence
 /// after it. While Boulder works or talks, a plain "stop" is enough. Speech is recognized on this Mac only; nothing is kept or sent
 /// until the name was said.
 final class BoulderWake: ObservableObject {
@@ -118,6 +118,9 @@ final class BoulderWake: ObservableObject {
     private var kept = ""
     private var hasName = false
     private var wasActive = false
+    /// Until then a request counts without the name, since one was just given.
+    private var followUntil = Date.distantPast
+    private var hasText = false
 
     private init() {
         isOn = UserDefaults.standard.bool(forKey: "boulder.wake")
@@ -133,13 +136,35 @@ final class BoulderWake: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in self?.tick() }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.tick() }
     }
 
     /// Frees the microphone for something else that listens.
     func rest(_ seconds: TimeInterval = 2) {
         restUntil = Date().addingTimeInterval(seconds)
         halt()
+    }
+
+    /// Takes requests without the name for a while.
+    func keepListening() { followUntil = Date().addingTimeInterval(30) }
+
+    /// Listens for a request right now, as if its name was said.
+    func summon() {
+        guard isOn else { return BoulderTalk.shared.start() }
+        guard !isAwake, !isMicrophoneTaken else { return }
+        if task == nil || engine?.isRunning != true { listen() } else { recognize() }
+        guard task != nil else { return }
+        wakeUp()
+    }
+
+    private func wakeUp() {
+        isAwake = true
+        lastChange = Date()
+        // Speaking its name interrupts it.
+        if BoulderSpeech.shared.isSpeaking { BoulderBoard.shared.stopTalking() }
+        BoulderTalk.shared.stop()
+        NSSound(named: "Pop")?.play()
+        FlowerHaptics.alert()
     }
 
     func setSuspended(_ suspended: Bool) {
@@ -169,7 +194,8 @@ final class BoulderWake: ObservableObject {
         let now = Date()
         if isAwake {
             let quiet = now.timeIntervalSince(lastChange)
-            if !command.isEmpty, quiet > 1.0 {
+            // A clear request needs less waiting than one that may go on.
+            if !command.isEmpty, quiet > (BoulderPhrases.isCommand(command) || BoulderStop.isWhole(command) ? 0.65 : 1.1) {
                 finish()
             } else if command.isEmpty, quiet > 6 {
                 halt()
@@ -191,6 +217,9 @@ final class BoulderWake: ObservableObject {
         }
         if task == nil || engine?.isRunning != true {
             listen()
+        } else if now < followUntil, hasText, now.timeIntervalSince(lastChange) > 1.4 {
+            // Other talk is dropped, so the next request stands at the start.
+            recognize()
         } else if now.timeIntervalSince(startedAt) > 30, now.timeIntervalSince(lastChange) > 2 {
             // Kept short, so old talk is forgotten.
             recognize()
@@ -248,11 +277,12 @@ final class BoulderWake: ObservableObject {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.requiresOnDeviceRecognition = true
-        request.contextualStrings = ["Hey Boulder", "Boulder"]
+        request.contextualStrings = ["Boulder", "Hey Boulder"]
         feed.set(request)
         startedAt = Date()
         kept = command
         hasName = false
+        hasText = false
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let text = result?.bestTranscription.formattedString
             let finished = error != nil || result?.isFinal == true
@@ -266,6 +296,7 @@ final class BoulderWake: ObservableObject {
     }
 
     private func heard(_ text: String) {
+        hasText = !text.isEmpty
         let recent = String(text.suffix(60))
         if recent != lastWords { lastWords = recent }
         // Its own voice reaches the microphone too.
@@ -287,28 +318,25 @@ final class BoulderWake: ObservableObject {
                 hasName = false
             }
             words = kept.isEmpty ? text : kept + " " + text
+        } else if Date() < followUntil, !BoulderSpeech.shared.isSpeaking, BoulderPhrases.isCommand(text) {
+            words = text
         } else {
             lastChange = Date()
             return
         }
-        if !isAwake {
-            isAwake = true
-            lastChange = Date()
-            // Speaking its name interrupts it.
-            if BoulderSpeech.shared.isSpeaking { BoulderBoard.shared.stopTalking() }
-            BoulderTalk.shared.stop()
-            NSSound(named: "Pop")?.play()
-            FlowerHaptics.alert()
-        }
+        if !isAwake { wakeUp() }
         if words != command {
             command = words
             lastChange = Date()
         }
     }
 
-    /// The words after the last "Hey Boulder", which is often heard as a similar word.
+    /// The words after the last "Boulder", which is often heard as a similar word.
     static func afterName(in text: String) -> String? {
-        let name = #"(?:\b(?:hey|hay|hi|ok|okay|yo)[ ,]+(?:boulders?|bolder|bowlder|builder|border|bowler|folder|holder|older|shoulder)|\b(?:a|he|hate)[ ,]+(?:boulder|bolder)|^(?:boulder|bolder))\b[ ,.!?]*"#
+        // The bare word "bolder" only counts right before a request.
+        let verbs = BoulderPhrases.verbs.sorted().joined(separator: "|")
+        let name = #"(?:\b(?:hey|hay|hi|ok|okay|yo)[ ,]+(?:boulders?|bolder|bowlder|builder|border|bowler|folder|holder|older|shoulder)|\b(?:boulders?|bowlder)|^bolder|\b(?:bolder|builder)(?=[ ,.]+(?:"#
+            + verbs + #")\b))\b[ ,.!?]*"#
         guard let range = text.range(of: name, options: [.regularExpression, .caseInsensitive]) else { return nil }
         let rest = String(text[range.upperBound...])
         return afterName(in: rest) ?? rest.trimmingCharacters(in: .whitespaces)
@@ -316,7 +344,8 @@ final class BoulderWake: ObservableObject {
 
     private func finish() {
         let request = command
-        rest(1)
+        rest(0.3)
+        keepListening()
         if BoulderStop.isWhole(request) { return BoulderStop.everything() }
         let hands = BoulderHands.shared
         let plain = BoulderStop.words(request).joined(separator: " ")
@@ -329,20 +358,8 @@ final class BoulderWake: ObservableObject {
         if hands.question != nil, ["yes", "yes please", "yeah", "no", "no thanks", "nope"].contains(plain) {
             return hands.answer(plain.hasPrefix("y"))
         }
-        // It was still busy with the last one: that ends, then the new one starts.
-        hands.stop()
-        startWhenFree(request, tries: 20)
-    }
-
-    private func startWhenFree(_ request: String, tries: Int) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            if !BoulderHands.shared.isWorking {
-                BoulderSpeech.shared.stop()
-                BoulderGuide.shared.ask(request)
-            } else if tries > 0 {
-                self?.startWhenFree(request, tries: tries - 1)
-            }
-        }
+        // Done after the job under way.
+        hands.start(request, spoken: true)
     }
 
     private func halt() {
@@ -384,6 +401,6 @@ final class BoulderWake: ObservableObject {
     private func fail(_ text: String) {
         isOn = false
         problem = text
-        BoulderBuddy.shared.notify("“Hey Boulder” is off", text, isGood: false) { FlowbarSideDockController.shared.show(tab: .keys) }
+        BoulderBuddy.shared.notify("Listening for my name is off", text, isGood: false) { FlowbarSideDockController.shared.show(tab: .keys) }
     }
 }

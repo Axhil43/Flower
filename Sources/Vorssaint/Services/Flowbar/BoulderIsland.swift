@@ -308,7 +308,7 @@ struct BoulderIslandView: View {
     private var trailing: some View {
         switch island.look {
         case .idle:
-            Image(systemName: "snowflake").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+            Image(systemName: "mountain.2.fill").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
         case .listening:
             BoulderWave(isMicrophone: true)
         case .speaking:
