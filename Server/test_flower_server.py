@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import base64
+import io
 import json
 import os
 import stat
+import sys
 import tempfile
 import threading
 import unittest
@@ -332,6 +334,49 @@ class ServerTests(unittest.TestCase):
     def test_refuses_the_network_without_tls(self):
         with self.assertRaises(SystemExit):
             fs.make_server(self.store, "0.0.0.0", 0)
+
+    def test_daily_backup_is_whole_private_and_limited(self):
+        with self.store.open() as db:
+            db.execute("INSERT INTO messages(id, channel, author, role, text, ts) VALUES('b1', 'general', 'x', 'user', 'e1.kept', 1)")
+        for day in range(1, 11):
+            path = self.store.backup(day="2026-12-%02d" % day)
+        self.assertEqual(self.store.backups(), ["flower-2026-12-%02d.db" % day for day in range(4, 11)])
+        self.assertEqual(os.stat(path).st_mode & 0o077, 0)
+        self.assertEqual(os.stat(os.path.dirname(path)).st_mode & 0o077, 0)
+        with fs._Connection(path) as copy:
+            self.assertEqual(copy.execute("SELECT text FROM messages WHERE id = 'b1'").fetchone()[0], "e1.kept")
+
+    def test_one_backup_a_day(self):
+        first = self.store.backup(day="2026-12-30")
+        written = os.stat(first).st_mtime_ns
+        self.assertEqual(self.store.backup(day="2026-12-30"), first)
+        self.assertEqual(os.stat(first).st_mtime_ns, written)
+
+    def test_erased_messages_leave_the_backups_too(self):
+        with self.store.open() as db:
+            db.execute("INSERT INTO messages(id, channel, author, role, text, ts) VALUES('p1', 'general', 'x', 'user', 'readable words', 1)")
+        self.store.backup(day="2026-01-01")
+        owner = self.store.own("akhil")
+        self.assertEqual(self.call("purge", {}, owner)[0], 200)
+        folder = os.path.join(os.path.dirname(self.store.path), "backups")
+        self.assertEqual(len(self.store.backups()), 1)
+        for name in os.listdir(folder):
+            with open(os.path.join(folder, name), "rb") as copy:
+                self.assertNotIn(b"readable words", copy.read())
+
+    def test_a_fault_inside_tells_the_caller_nothing(self):
+        def broken(*args):
+            raise RuntimeError("secret path /Users/someone")
+        fs.Handler.get_v1_broken = broken
+        output, sys.stderr = sys.stderr, io.StringIO()
+        try:
+            status, answer = self.call("broken")
+            shown = sys.stderr.getvalue()
+        finally:
+            sys.stderr = output
+            del fs.Handler.get_v1_broken
+        self.assertEqual((status, answer), (500, {"error": "Something went wrong on the server"}))
+        self.assertNotIn("secret path", shown)
 
 
 if __name__ == "__main__":

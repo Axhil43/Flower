@@ -49,6 +49,7 @@ MAX_BODY = 6 * 1024 * 1024
 # An encrypted message is about a third longer than what was typed.
 MAX_TEXT = 60_000
 MAX_WAITING = 50
+BACKUPS = 7
 SEALED = re.compile(r"^e1\.[a-z0-9]{1,16}\.[A-Za-z0-9+/]+={0,2}$")
 KEY_ID = re.compile(r"^[a-z0-9]{4,16}$")
 USERNAME = re.compile(r"^[a-z0-9_.]{2,20}$")
@@ -101,6 +102,37 @@ class Store:
 
     def open(self):
         return _Connection(self.path)
+
+    def backup(self, day=None, keep=BACKUPS):
+        """One copy a day, made by SQLite itself so it is whole even while people write.
+        Only this user can open it. Copies older than the newest `keep` are removed."""
+        folder = os.path.join(os.path.dirname(self.path), "backups")
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        target = os.path.join(folder, "flower-%s.db" % (day or time.strftime("%Y-%m-%d")))
+        if not os.path.exists(target):
+            part = target + ".part"
+            if os.path.exists(part):
+                os.remove(part)
+            with closing(sqlite3.connect(self.path, timeout=10)) as source, closing(sqlite3.connect(part)) as copy:
+                source.backup(copy)
+                if copy.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                    raise sqlite3.DatabaseError("The backup is damaged")
+            os.replace(part, target)
+        for name in self.backups()[:-keep]:
+            os.remove(os.path.join(folder, name))
+        return target
+
+    def backups(self):
+        folder = os.path.join(os.path.dirname(self.path), "backups")
+        names = os.listdir(folder) if os.path.isdir(folder) else []
+        return sorted(name for name in names if re.fullmatch(r"flower-\d{4}-\d\d-\d\d\.db", name))
+
+    def forget_backups(self):
+        """After messages were erased for good, no older copy may still hold them."""
+        folder = os.path.join(os.path.dirname(self.path), "backups")
+        for name in self.backups():
+            os.remove(os.path.join(folder, name))
+        self.backup()
 
     def invite(self, hours=24):
         code = secrets.token_urlsafe(16)
@@ -339,6 +371,15 @@ class Handler(BaseHTTPRequestHandler):
             route(parse_qs(url.query))
         except Refused as refusal:
             self.reply(refusal.status, {"error": refusal.message})
+        except OSError:
+            # The other side hung up, or the disk refused. Nothing more to say to it.
+            self.close_connection = True
+            raise
+        except Exception as problem:
+            # The details stay in this window. The other side learns only that it failed.
+            sys.stderr.write("Failed on %s: %s\n" % (urlparse(self.path).path[:80], type(problem).__name__))
+            self.close_connection = True
+            self.reply(500, {"error": "Something went wrong on the server"})
 
     def do_GET(self):
         self.handle_request("get")
@@ -448,6 +489,7 @@ class Handler(BaseHTTPRequestHandler):
             done = db.execute("DELETE FROM messages WHERE text NOT LIKE 'e1.%'").rowcount
             db.commit()
             db.execute("VACUUM")
+        self.server.store.forget_backups()
         self.reply(200, {"id": str(done)})
 
     def post_v1_signup(self, query):
@@ -625,6 +667,15 @@ def make_server(store, host, port, cert=None, key=None):
     return server
 
 
+def back_up_daily(store, pause=3600):
+    while True:
+        try:
+            store.backup()
+        except (OSError, sqlite3.Error) as problem:
+            sys.stderr.write("No backup today: %s\n" % problem)
+        time.sleep(pause)
+
+
 def stop_with_parent(server, parent):
     while os.getppid() == parent:
         time.sleep(2)
@@ -654,6 +705,7 @@ def main(argv=None):
         server = make_server(store, args.host, args.port, args.cert, args.key)
         if args.with_parent:
             threading.Thread(target=stop_with_parent, args=(server, os.getppid()), daemon=True).start()
+        threading.Thread(target=back_up_daily, args=(store,), daemon=True).start()
         print("Boulder server on %s:%d" % (args.host, server.server_address[1]))
         try:
             server.serve_forever()

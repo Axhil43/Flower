@@ -132,6 +132,7 @@ Choose a project folder, then say what to build or fix. It reads, searches, writ
 - The server refuses unencrypted messages and stores only locked text and pictures. It still sees usernames, channel names, who writes to whom, and when.
 - The lock button in a chat shows a code. Read it to each other once; if it matches, nobody is in between. Boulder warns and stops sending if someone's key changes.
 - Losing the key, for example with a new Mac, means older messages cannot be opened there.
+- The server makes one backup a day in its `backups` folder and keeps seven. They hold the same locked text, and only this Mac user can open them. A deleted message can stay in a backup for up to seven days; erasing unencrypted messages removes the older backups at once.
 - Messages from before encryption are marked "Not encrypted". The owner can erase them under **Members**.
 - Everyone needs this version. Give friends a new copy with **Copy Boulder for a friend**.
 - The encryption uses Apple's CryptoKit (Curve25519, HKDF, AES-GCM), but this design has not been checked by an outside expert.
