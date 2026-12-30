@@ -1,4 +1,4 @@
-# Build 3: green, the auto typer bubble, the AirPods button
+# Build 3: green, the auto typer bubble, the AirPods button, walking the bot
 
 From the owner, about build 2: "Everything looks so top notch. Do not change any feature. Just add the features and change the color scheme."
 
@@ -22,7 +22,8 @@ Pictures, to open with your Read tool:
 2. Change it in one place, `FlowerStyle.accent` in `FlowbarTheme.swift`, and make the rest read it. Then search for golds written out by hand: `BoulderBlockBot.swift` (eyes, seam, the warm light behind it, which becomes a soft green), `FlowerBotFace.swift`, the ring and outline of the bar, the tiles that are on, the AI wheel, the voice bars, the charging line, usage bars, sliders, START.
 3. Not yellow of ours, so it stays: the red calendar and music note, the orange timer, warnings, other apps' icons, and macOS's own menu bar.
 4. Prove it: screenshots of each page before and after, side by side. Only the color differs.
-5. Review what 2 and 3 hand over, then make the build when he says so.
+5. One new round button at the right end of the bar under the notch, for walking the bot: a walking figure, same size and style as the others. The five buttons that are there stay in their place and order; the bar only gets longer. Teammate 2 builds what it does; agree on the name of the call on the board.
+6. Review what 2 and 3 hand over, then make the build when he says so.
 
 ## 2, control: AirPods button, posture, pointing with the case (`windows.png`, 4 to 6)
 
@@ -35,6 +36,17 @@ Pictures, to open with your Read tool:
    - Speed and steadiness use the same dials as Hand Control. Only one of the two is on at a time. The camera is on only while the owner has this on.
    - When the AirPods go into the ears, pointing ends and posture begins.
 4. Test the case in good and in poor light, and tell the owner honestly how well it follows.
+
+### Walking the 3D bot. Do this before the pointing with the case.
+
+It moves only the bot, never the pointer, and Hand Control itself stays as it is. One click on the new button in the bar under the notch starts it, another click ends it, and the notch can close meanwhile. "Boulder, walk" and "Boulder, stay" do the same. The button is green while it is on.
+
+1. WALK. The owner lets two fingers, index and middle, walk in the air, step by step. The bot walks with `setWalking` for as long as the fingers step. Quick steps: quick bot. It goes toward the side where the hand is in the mirrored camera picture: left, right, up or down. No steps for a third of a second: it stands still.
+2. STOP. An open palm toward the camera stops it at once, and it stays there.
+3. TOUCH. With this on, a finger moving on the trackpad leads the bot too: it walks after the pointer and stops when the finger lifts. The pointer and all clicks work as always. Taking hold of the bot and dragging it works any time, also when this is off.
+4. The bot stays on the screen, remembers its last place, and doesn't stop in front of the notch.
+5. It shares the camera with Hand Control. If Hand Control is on, it pauses while the bot walks and goes on afterwards, so one hand never does two things. The camera is off when both are off. Use the small camera window with the blue dots, so the owner sees that his fingers are found.
+6. Count how many of 20 walks and 20 stops it gets right, and tell the owner.
 
 ## 3, brain: the auto typer as a bubble (`windows.png`, 2 and 3)
 
