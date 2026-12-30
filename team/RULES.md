@@ -24,10 +24,10 @@ When your list is done, say so on the board and to the owner, and stop. Don't in
 - No keys, tokens, server addresses or sign-up keys in code, commits, the board or chat. Keys live in the Mac's keychain.
 - Private messages stay encrypted; the server must never hold readable text. Only the owner lets people in.
 - The camera and the microphone start only when the user turns them on. The wake word is heard on this Mac.
-- Boulder never types into password fields, and asks before it sends, submits, buys or deletes.
+- Boulder does what the owner says without asking back, and "send" means send. It asks only before it buys, deletes, or changes passwords or accounts. It never types into password fields.
 - The credits to Vorssaint and the licences stay. Copy no other app's name, logo, code or character.
 - No snow, Christmas or lights anywhere. The window is dark and wide, with the sidebar on the left.
-- No model that the user has to download.
+- A model from Hugging Face only when the owner's jobs name it. It downloads when he presses a button, with its size shown, and never goes into the repository.
 
 ## Swift that broke this build before
 
